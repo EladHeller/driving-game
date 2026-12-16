@@ -1,0 +1,47 @@
+name: Deploy Bursa Drive to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Verify game and vehicle assets
+        run: |
+          node --check dist/game.js
+          node --check dist/fleet.js
+          node tests/fleet.cjs
+          test -s dist/index.html
+          test -s dist/groove.mp3
+          for mesh in dist/cars/*.mesh; do test -s "${mesh%.mesh}.webp"; done
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy game
+        id: deployment
+        uses: actions/deploy-pages@v4
