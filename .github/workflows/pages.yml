@@ -24,6 +24,8 @@ jobs:
           node --check dist/game.js
           node --check dist/fleet.js
           node tests/fleet.cjs
+          node tests/roads.cjs
+          node tests/drive.cjs
           test -s dist/index.html
           test -s dist/groove.mp3
           for mesh in dist/cars/*.mesh; do test -s "${mesh%.mesh}.webp"; done
