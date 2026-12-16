@@ -2,6 +2,12 @@
 
 A first-person browser driving game inspired by the Ramat Gan Diamond Exchange district. Navigate to the marked destination and stop inside the green zone without hitting traffic.
 
+![Looking south on HaYetsira Street](docs/hayetsira.jpg)
+
+![Approaching Etzel Square](docs/etzel.jpg)
+
+The streetscape uses original procedural artwork. In `dist/architecture.js`, twelve HaYetsira frontages and eight landmarks have individual profiles. Street-level imagery was used for visual comparison only. Heights, shop signs, window layouts, landscaping and parking are illustrative. When refreshing the district extract, check the footprint anchors against the new geometry and run the driving tests.
+
 ## Run locally
 
 From the repository root, run `python3 -m http.server 8000 --directory dist` and open http://localhost:8000. Use HTTP so the browser can load the vehicle meshes. The game runs directly from the static files in `dist/`.

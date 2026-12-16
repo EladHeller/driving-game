@@ -107,9 +107,9 @@ async function loadMesh(i){
  m.plate=g.getImageData(0,0,256,68).data
  meshes[i]=m
 }
-function projectCar(ctx,m,side,d,angle,f,cx,cy,eye,brake,maxSize,viewport){
+function projectCar(ctx,m,side,d,angle,f,cx,cy,eye,brake,maxSize,viewport,parked=false){
  if(!m||d<.15)return
- if(d>44&&f/d<27){
+ if((d>44&&f/d<27)||(parked&&d>12)){
   // Distant vehicles reuse small views of the same mesh, sampled every five degrees.
   const delta=Math.atan2(side,d),n=Math.round((angle-delta)*36/Math.PI),key=m.id+':'+n+':'+Number(brake)
   if(!farViews.has(key)){

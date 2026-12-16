@@ -1,0 +1,119 @@
+// Local art direction keyed by footprint, in the district's metre coordinates.
+// Heights are visual estimates. The underlying map stays unchanged.
+const landmarks={
+ 'מגדל ספיר':['azure',170], 'מגדל משה אביב':['silver',235],
+ 'מגדל יהלום':['grid',115], 'בית שאפ':['sapphire',70],
+ 'בית סילבר':['ribbon',62], 'בית אבגד':['stone',58],
+ 'מגדל הכיכר':['cream',28], 'מגדל אמות אטריום':['grid',158]
+}
+const frontages=[
+ // Western edge of footprint, northern edge, finish, height, canopy.
+ [-72,-138,'sand',16,'#a4463d'],[-70,-120,'cream',20,'#373839'],
+ [-71,-102,'stone',17,'#d1b990'],[-70,-83,'sand',15,'#364043'],
+ [-69,-64,'ribbon',17],[-68,-46,'cream',19,'#265ba3'],
+ [-67,-24,'cream',18,'#264b86'],[-114,-111,'mirror',17,'#25665e'],
+ [-107,-79,'sand',16,'#873639'],[-120,-63,'sand',17,'#862d29'],
+ [-114,-34,'ribbon',17,'#32353c'],[-104,-12,'ribbon',17,'#544c43']
+]
+function architecture(ring,height,label,k){
+ const west=min(...ring.map(p=>p[0])),north=min(...ring.map(p=>p[1]))
+ const site=frontages.find(([x,z])=>abs(x-west)<1&&abs(z-north)<1)
+ let [style,h,awning]=site?site.slice(2):landmarks[label]||[
+  height>35?['silver','azure','grid','stone'][k%4]:
+  ['cream','stone','ribbon','sand','mirror','cream','ribbon','stone','sand','cream'][k],height]
+ return {style,height:h,awning,k,label,site}
+}
+// Bounded LRU. Never repaint frequently visible walls when rotating at a junction.
+const textures=new Map()
+function facadeTexture(style,cols,rows,k){
+ const id=[style,cols,rows,k].join('/')
+ if(textures.has(id)){const hit=textures.get(id);textures.delete(id);textures.set(id,hit);return hit}
+ const store=style==='lobby'||style==='shop',glass=['azure','mirror','silver','grid','sapphire'].includes(style)
+ const w=store?104:glass?18:64,h=store?110:glass?40:84
+ const W=w*cols,H=h*rows
+ let state=317+k*791+cols,random=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
+ const img=asset(W,H,g=>{
+  function box(x,y,a,b,color){g.fillStyle=color;g.fillRect(x,y,a,b)}
+  function wash(y,end,...colors){
+   const v=g.createLinearGradient(0,y,0,end)
+   colors.forEach((color,i)=>v.addColorStop(i/(colors.length-1),color))
+   return v
+  }
+  if(store){
+   box(0,0,W,H,wash(0,H,'#131e28','#61747a','#18272e','#364042'))
+   for(let i=0;i<cols;i++){
+    let x=w*i
+    if(style==='shop'&&i===0&&k%3===0){
+     box(x,23,w,87,'#8e918e')
+     for(let y=24;y<109;y+=3)box(x,y,w,1,'#545758')
+    }else{
+     box(x,29,w,5,'#20252b')
+     box(x+16,38,57,2,'#fce3a3')
+     for(let j=0;j<12;j++)box(x+random()*88,63+random()*17,5+random()*11,24,random()<.5?'#e6d3b147':'#14243199')
+     for(let j=0;j<3;j++){
+      box(x+j*34,21,3,89,'#182733');box(x+j*34+3,21,1,89,'#c7ced0')
+     }
+     box(x+30,76,1.5,13,'#faf4da')
+    }
+    box(x,0,9,H,'#c2b9a9');box(x+9,0,6,H,'#14171669')
+   }
+   box(0,0,W,26,'#303537')
+   box(0,25,W,20,wash(25,45,'#040b1299','#040b1200'))
+   box(0,H-5,W,5,'#797976')
+   return
+  }
+  const finish={sand:'#c5ad91',cream:'#eee8db',stone:'#c6bfaf',ribbon:'#ded7c9'}
+  const tint={azure:'#5894c1',silver:'#86a5b7',grid:'#788ea4',mirror:'#668794',sapphire:'#147ab4'}
+  box(0,0,W,H,glass?wash(0,H,'#b4cfdf',tint[style],'#183e55'):finish[style])
+  if(!glass){
+   for(let i=0;i<W*H/36;i++)box(random()*W,random()*H,random()*5,1.5,'#59493221')
+   for(let y=0;y<H;y+=12)box(0,y,W,1,'#76624b1c')
+  }
+  for(let j=0;j<cols;j++){
+   const x=j*w
+   if(glass)box(x,0,w,H,random()<.5?'#05284816':'#e4ffff13')
+   for(let r=0;r<rows;r++){
+    const y=r*h
+    if(glass){
+     box(x,y,w,h,random()<.5?'#07284617':'#ecffff0e')
+     box(x,y,1,h,'#18344d99')
+     box(x+1,y,1,h,'#ffffff38')
+     box(x,y,w,1,'#233747a6')
+     if(random()<.18)box(x+2,y+2,w-4,random()*19+4,'#f4eada45')
+     if(style==='grid'||style==='azure')box(x,y+30,w,8,'#1f365b85')
+     if(style==='silver'||style==='grid')box(x,y,w,3,'#b0c2c9')
+     if(style==='silver'&&j%4===0)box(x,y,3,h,'#d0d7d9')
+     if(style==='sapphire'&&rows>=12&&r>=6&&r<=9&&r!==8&&k===0)
+      box(x,y,w,h,wash(y,y+h,'#091626','#235586'))
+     continue
+    }
+    let pad=style==='cream'?8:style==='stone'?12:1
+    box(x,y,w,3,'#fff9e787')
+    box(x,y+3,w,13,wash(y+3,y+16,'#4e413863','#55453700'))
+    box(x+pad,y+18,w-2*pad,43,'#706b61')
+    box(x+pad+2,y+20,w-2*pad-4,38,wash(y+20,y+58,'#1c2834','#6f8289','#364049'))
+    for(let t=0;t<3;t++){
+     let a=x+pad+2+t*(w-2*pad-4)/3
+     if(random()<.52)box(a,y+20,(w-2*pad-4)/3,random()*34,'#e6dbc592')
+     box(a,y+20,1.8,38,'#c5c0b5')
+    }
+    box(x+pad,y+59,w-2*pad,3,'#fff7e1')
+    box(x+pad,y+62,w-2*pad,3,'#62503e57')
+    if(style==='sand'){
+     for(let t=0;t<8;t++)box(x+4+7*t,y+17,1,46,'#463a32ae')
+     for(let t=0;t<3;t++)box(x,y+24+14*t,w,1.5,'#362d24af')
+    }
+    if(style!=='stone'&&random()<(style==='cream'?.65:.28)){
+     box(x+6,y+58,24,20,'#463b3370');box(x+2,y+53,23,16,'#f3eedf')
+     box(x+2,y+68,23,2,'#837967')
+     for(let t=0;t<6;t++)box(x+5+t*2,y+56,1,10,'#77736b')
+    }
+   }
+  }
+  box(0,0,W,3,'#f2eee1')
+  box(0,H*.66,W,H*.34,wash(H*.66,H,'#12203700','#16243742'))
+ })
+ if(textures.size>=240)textures.delete(textures.keys().next().value)
+ textures.set(id,img)
+ return img
+}

@@ -2,7 +2,15 @@
 const fs=require('fs'),vm=require('vm')
 let el=new Proxy({style:{},getContext(){return el}},{get:(t,k)=>k in t?t[k]:()=>el})
 let env={assert:require('node:assert/strict'),console,innerWidth:1280,innerHeight:800,devicePixelRatio:1,document:{getElementById:()=>el,querySelectorAll:()=>[],createElement:()=>el},onblur:null,onresize:null,onkeydown:null,onkeyup:null,requestAnimationFrame(){},window:{}}
-vm.runInNewContext(['fleet','district','roads','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
+vm.runInNewContext(['fleet','district','roads','architecture','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
+assert.equal(new Set(district.blocks.map(b=>architecture(...b).site).filter(Boolean)).size,12)
+assert(walls.every(w=>Number.isFinite(w.height)&&w.height>0&&w.style))
+assert(bays.length>40)
+for(const bay of bays){
+ const {e,x,z,type}=bay
+ const lateral=Math.abs((z-e.z)*e.dx-(x-e.x)*e.dz)
+ assert(lateral-specs[type][3]/2>e.r,'Parking intrudes into driving lane')
+}
 for(let i=0;i<3;i++){
  restart(i);cars=[];running=true;won=false
  let r=network.route(loc,missions[i]),last=0,point=0
