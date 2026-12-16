@@ -81,8 +81,11 @@ const {edges,at,match,wrap,missions}=network
 const titles=['מגדל משה אביב','בית אבגד','מגדל יהלום'],targets=missions.map(m=>m.goal)
 let goal=targets[0],loc,nav,cars=[]
 function origin(){
- const e=edges[district.start]
- ;[x,z]=at(e,12);a=e.angle;loc=match(x,z,a)
+ const e = edges.find(edge => edge.name === 'ביאליק') || edges[district.start];
+ 
+ ;[x,z] = at(e, 0); 
+ a = e.angle;
+ loc = match(x,z,a);
 }
 origin()
 const walls=[],props=district.props.filter(([x,z])=>!(x>-93&&x< -63&&z> -152&&z<16)).map(([x,z])=>[x,z,pick(trees)]),kerbs=[],fixtures=[],paint=[]
