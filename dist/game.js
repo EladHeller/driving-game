@@ -1,5 +1,5 @@
 'use strict'
-const $=x=>document.getElementById(x),canvas=$('view'),c=canvas.getContext('2d',{alpha:false}),{sin,cos,abs,min,max,PI,hypot,round,floor}=Math,T=PI*2,clamp=(n,a,b)=>max(a,min(b,n))
+const $=x=>document.getElementById(x),canvas=$('view'),c=canvas.getContext('2d'),{sin,cos,abs,min,max,PI,hypot,round,floor}=Math,T=PI*2,clamp=(n,a,b)=>max(a,min(b,n))
 let seed=117,rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296),pick=a=>a[floor(rnd()*a.length)]
 let W,H,F,Y,X,Z,S,C,eye=1.38,queue=[],time=0,x=0,z=0,a=0,v=0,steer=0,keys={},running=false,large=false,gear=1,mode=0,look=0
 function grad(y,h,...colors){let g=c.createLinearGradient(0,y,0,h);colors.forEach((s,i)=>g.addColorStop(i/(colors.length-1),s));return g}
@@ -336,8 +336,10 @@ function guides(){
   n+=len
  }
 }
+function cameraPose(){
+ X=x-.31*cos(a);Z=z-.31*sin(a);S=sin(a+look);C=cos(a+look);F=min(W*(H>W?.79:.67),H*1.1);Y=H*(H>W?.49:.46)+min(1,v/12)*H*.008
+}
 function world(){
- X=x-.31*cos(a);Z=z-.31*sin(a);S=sin(a+look);C=cos(a+look);F=min(W*.65,H*1.09);Y=H*.445+min(1,v/12)*H*.008
  rect(0,0,W,Y+3,grad(0,Y,'#67b3e3','#c1e0ee','#ffefd8'))
  queue=[];pavement();courts();streetPoles();square();guides();facades()
  for(let e of paint){
@@ -367,7 +369,7 @@ function world(){
 function add(u,b,r,fn,dist){let [l,d]=local(u,b);if(d> -r&&d<580&&abs(l)<(d+r)*W/(2*F)+r)queue.push([dist??hypot(l,d),fn])}
 function lamp(u,b,k){let [p,q,d]=proj(u,0,b),[l,h,e]=proj(u+k*3,8,b);if(min(d,e)<.6)return
  let s=F/d;line([[p,q],[p,q-7.6*s],[l,h]],'#454d52',max(.7,.13*s));rect(l-.46*s,h,.92*s,.15*s,'#243441')}
-function phase(horizontal){let t=(time+(horizontal?10:0))%20;return t<7?2:t<8.5?1:0}
+
 function vehicle(o){
  let [l,d]=local(o.x,o.z),model=meshes[o.type]||meshes.find(Boolean)
  if(!model||d<.15||abs(l)>d*W/(2*F)+3)return
@@ -409,6 +411,11 @@ function spawn(e,t,type){
 function traffic(){
  cars=[]
  spawn(edges[district.start],39,0)
+ // Seed both carriageways on the Bialik approach.
+ for(let [id,s,type] of [[361,10,4],[662,20,1]]){
+  const e=edges[id]
+  if(e?.name==='ביאליק'&&e.len>s)spawn(e,s,type)
+ }
  for(let e of edges){
   if(e.len<14||rnd()>.42||e.id===district.start)continue
   let [u,b]=at(e,e.len*.4)
@@ -467,45 +474,117 @@ function arrived(){
  const e=edges[district.goals[mode]],dx=x-goal[0],dz=z-goal[1]
  return abs(dx*e.dx+dz*e.dz)<6&&abs(dx*e.dz-dz*e.dx)<min(2.75,e.r-.24)
 }
+// Interior drawn at display resolution even when the world uses adaptive resolution.
+const leather=asset(128,128,g=>{
+ let state=39
+ for(let i=0;i<6200;i++){
+  state=Math.imul(state,1664525)+1013904223>>>0
+  g.fillStyle=state&2048?'#ffffff12':'#00000035'
+  g.fillRect(state&127,state>>>12&127,1.35,.85)
+ }
+})
+let grainPattern
 function cockpit(){
+ const small=H>W,coarse=window.matchMedia?.('(pointer:coarse)').matches
+ let s=min(W/(small?790:1220),H/875),w=W/(2*s),speed=round(abs(v)*3.6)
+ if(typeof Path2D==='undefined')return
  c.save()
- let s=min(W/1280,H/800),L=W/2
+ rect(0,0,W,H*.29,grad(0,H*.29,'#17415a60','#4c8eaa10','#37667f00'))
+ const fade=c.createRadialGradient(W/2,H*.47,W*.2,W/2,H*.47,W*.66)
+ fade.addColorStop(0,'#07193300');fade.addColorStop(1,'#0a192d4a')
+ rect(0,0,W,H,fade)
  for(let i of [1,-1]){
- c.save();if(i<0){c.translate(W,0);c.scale(-1,1)}
- poly([[0,0],[W*.132,0],[0,H*.68]],'#0a1016')
- poly([[0,0],[W*.113,0],[0,H*.57]],'#272d33')
- c.restore()}
- rect(0,0,W,H*.025,grad(0,H*.025,'#14191e','#090d12'))
- c.translate(L,H);c.scale(s,s)
- let w=W/(2*s)
- poly([[-w,0],[-w,-252],[-360,-266],[40,-270],[w,-249],[w,0]],grad(-271,-85,'#54606b','#252d35','#0c1016'))
- line([[-w,-212],[w,-209]],'#151b21',3)
- rect(235,-175,w,50,'#080c11',9)
- for(let i=0;i<5;i++)rect(244,-169+i*9,w,3,'#39434d')
- rect(231,-117,w,4,'#9dabb1');rect(231,-110,w,2,'#38bfae')
- c.beginPath();c.moveTo(-269,-96);c.quadraticCurveTo(-250,-285,-145,-290);c.quadraticCurveTo(0,-305,145,-290);c.quadraticCurveTo(243,-279,269,-96);c.fillStyle=grad(-302,-130,'#47505a','#0b1015','#191e25');c.fill()
- rect(-211,-251,422,191,'#080d13',67)
- let speed=round(abs(v)*3.6)
- function dial(p,n,lim){
- circle(p,-155,74,'#74838c');circle(p,-155,71,'#0d1720')
- for(let i=0;i<=40;i++){
- let A=2.45+i*.112
- line([[p+cos(A)*66,-155+sin(A)*66],[p+cos(A)*(i%5?61:55),-155+sin(A)*(i%5?61:55)]],i>33?'#fb7557':'#c4e0ea',i%5?1:2)
- if(i%5===0)txt(i*lim/40,p+cos(A)*45,-155+sin(A)*45,11)}
- let A=2.45+4.48*n/lim;line([[p,-155],[p+cos(A)*59,-155+sin(A)*59]],'#ff6640',3);circle(p,-155,7,'#697682')}
- dial(-120,.8+speed%28/8,8);dial(120,speed,160)
- txt(speed,0,-176,50);txt('km/h',0,-143,13,'#bacbd4');txt(gear>0?'D':'R',0,-219,18,'#65f4cb')
- c.translate(0,-54);c.rotate(steer*2.8)
- let arc=(r,width,col)=>{c.beginPath();c.arc(0,0,r,0,T);c.lineWidth=width;c.strokeStyle=col;c.stroke()}
- arc(230,44,'#06090d');arc(230,38,grad(-252,-159,'#616972','#262c31','#11151b'))
- c.setLineDash([4,4]);arc(215,1.5,'#8e9192');c.setLineDash([])
+  c.save()
+  if(i<0){c.translate(W,0);c.scale(-1,1)}
+  let b=W*(small?.084:.127)
+  poly([[0,0],[b,0],[0,H*.713]],'#080e15')
+  poly([[0,0],[b*.9,0],[0,H*.687]],grad(0,H*.63,'#10171f','#343b44','#1b2128'))
+  line([[b*.82,0],[0,H*.627]],'#62686e',1)
+  c.restore()
+ }
+ rect(0,0,W,H*.019,grad(0,H*.019,'#1b2229','#0b1014'))
+ c.translate(W/2,H);c.scale(s,s)
+ grainPattern??=c.createPattern(leather,'repeat')
+ function surface(path,fill){
+  c.fillStyle=fill;c.fill(path)
+  c.fillStyle=grainPattern;c.fill(path)
+ }
+ const dash=new Path2D()
+ dash.moveTo(-w,0);dash.lineTo(-w,-255);dash.quadraticCurveTo(-w*.32,-284,0,-280)
+ dash.bezierCurveTo(235,-279,w*.72,-249,w,-264);dash.lineTo(w,0);dash.closePath()
+ surface(dash,grad(-280,-38,'#5e6871','#2e373f','#10151b','#181e26'))
+ for(let i=-1;i<=1;i+=2){
+  c.save();c.scale(i,1)
+  poly([[296,-247],[425,-243],[438,-234],[286,-237]],'#0f161b')
+  line([[288,-235],[440,-232]],'#a2a9ab',1.6)
+  c.restore()
+ }
+ line([[-w,-200],[w,-196]],'#0a0d11',3)
+ c.setLineDash([5,3]);line([[-w,-193],[w,-189]],'#d5cdc084',1.3);c.setLineDash([])
+ rect(252,-172,w,63,'#090d12',9)
+ for(let i=0;i<6;i++)rect(264,-167+i*9.8,w,4,grad(-167+i*9.8,-163+i*9.8,'#58626b','#171d25'))
+ rect(259,-111,w,9,grad(-111,-102,'#c0c9cc','#7f868b','#252c34'))
+ rect(259,-100,w,2.5,'#68edd6')
+ for(let i=0;i<2;i++){
+  rect(370+i*148,-172,8,60,'#080b10',2)
+  rect(348+i*148,-146,47,8,grad(-146,-138,'#c2c9d1','#69727a','#303942'),3)
+ }
+ const cover=new Path2D()
+ cover.moveTo(-295,-53);cover.quadraticCurveTo(-269,-280,-158,-285);cover.quadraticCurveTo(0,-301,158,-285)
+ cover.quadraticCurveTo(269,-280,295,-53);cover.closePath()
+ surface(cover,grad(-290,-105,'#4c5864','#151d25','#050910'))
+ rect(-218,-253,436,194,grad(-253,-59,'#080b0f','#101e2c','#070b10'),68)
+ function arc(px,py,r,start,end,width,color){
+  c.beginPath();c.arc(px,py,r,start,end);c.lineWidth=width;c.strokeStyle=color;c.stroke()
+ }
+ function dial(p,n,lim,unit){
+  const y=-154,angle=2.42+4.58*n/lim
+  const glow=c.createRadialGradient(p,y,10,p,y,77)
+  glow.addColorStop(0,'#101621');glow.addColorStop(.82,'#10222c');glow.addColorStop(1,'#08111d')
+  circle(p,y,77,'#070a10');circle(p,y,74,glow)
+  arc(p,y,73,0,T,3,grad(-230,-80,'#d3dae2','#3c464f','#838e99','#283540'))
+  arc(p,y,65,2.42,7,3,'#324752')
+  arc(p,y,65,2.42,angle,3.5,'#67f4d5')
+  for(let i=0;i<=40;i++){
+   const A=2.42+i*4.58/40
+   const at=r=>[p+cos(A)*r,y+sin(A)*r]
+   line([at(66),at(i%5?62:55)],i>32&&p<0?'#fc684d':i%5?'#8ba7ac':'#f4fdff',i%5?1.2:2)
+   if(i%5===0)txt(i*lim/40,...at(45),11)
+  }
+  txt(unit,p,y+24,9,'#9bb1bf')
+  line([[p,y],[p+cos(angle)*61,y+sin(angle)*61]],'#ff623c',3.6)
+  circle(p,y,8,'#778896');circle(p,y,6,'#19232b')
+ }
+ dial(-121,.8+speed%28/8,8,'×1000');dial(121,speed,160,'km/h')
+ txt(speed,0,-166,50,'white',600);txt('km/h',0,-133,13,'#c0d0de')
+ rect(-15,-228,30,27,'#144641',6);txt(gear>0?'D':'R',0,-214,18,'#7effd7')
+ c.translate(0,-42);c.rotate(steer*2.8)
+ function rim(r,width,color){arc(0,0,r,0,T,width,color)}
+ rim(239,46,'#06090e')
+ rim(239,42,grad(-264,-99,'#68727b','#29333e','#192129','#0a1017'))
+ rim(238,40,grainPattern)
+ rim(255,2,'#a7b0b64d');rim(221,3,'#090d14')
+ c.setLineDash([4,4]);rim(224,1.6,'#b6b4ad');c.setLineDash([])
  for(let i of [-1,1]){
- poly([[i*216,-39],[i*70,-29],[i*62,67],[i*214,29]],'#15191f')
- line([[i*211,26],[i*110,28],[i*74,65]],'#9ba6ab',6)
- rect(i*153-38,-21,76,37,'#30373f',7);txt(i>0?'−    ◇    +':'‹    OK    ›',i*153,-3,13)}
- rect(-111,-54,222,153,grad(-55,40,'#444d55','#141a20'),48)
- line([[-24,-8],[0,-21],[24,-8],[0,9],[-24,-8]],'#c8d3dc',4);line([[-12,-9],[0,-1],[12,-9]],'#c8d3dc',3)
+  c.save();c.scale(i,1)
+  poly([[223,-46],[80,-39],[61,63],[215,30]],grad(-44,24,'#3d474d','#10151b','#0a0f14'))
+  line([[218,24],[119,24],[78,54]],'#bac4ca',5)
+  rect(116,-31,82,44,'#080e12',9)
+  rect(118,-29,78,39,grad(-29,10,'#46505a','#1d252e'),7)
+  for(let x of [142,172])rect(x,-27,1,35,'#0f1518')
+  c.restore()
+  txt(i>0?'−    ◇    +':'‹    OK    ›',i*157,-9,12)
+ }
+ rect(-115,-62,230,163,'#05090d',51)
+ rect(-112,-59,224,159,grad(-59,42,'#45515c','#29323b','#121a22'),49)
+ rect(-112,-59,224,159,grainPattern,49)
+ line([[-24,-14],[0,-28],[24,-14],[0,3],[-24,-14]],'#bfc9ce',4);line([[-12,-15],[0,-7],[12,-15]],'#dde7ed',3)
  c.restore()
+ if(!small&&W<640&&!coarse){
+  let y=H-40
+  rect(W*.5-49,y-19,98,38,'#0c1724f2',12)
+  txt(speed,W*.5-20,y,23);txt('km/h',W*.5+10,y+2,10,'#b9ced6');txt(gear>0?'D':'R',W*.5+31,y,14,'#6cffd2')
+ }
 }
 let zoom=1,centerX=-70,centerZ=-46,mapScale=1
 const baseMap=asset(2400,2400,g=>{
@@ -544,8 +623,14 @@ function hud(){
  $('turn').textContent=free?'◇':near?'⚑':wrong?'↶':!turn?'⚑':turn.exit?'⟲':turn.angle>0?'↱':'↰'
  $('distance').textContent=free?loc.e.name||'מתחם הבורסה':near?'עצור ביעד':wrong?'הסתובב':turn&&turn.start<8?(turn.exit?'בכיכר':turn.angle>0?'פנה ימינה':'פנה שמאלה'):round(turn?.start??dist)+' מ׳'
  $('road').textContent=free?'רמת גן':wrong?'נגד כיוון הנסיעה':turn?.exit?'יציאה '+turn.exit+' · '+turn.name:turn?.name||titles[mode]
- let w=large?min(W*.93,H*1.15):min(W*.245,H*.34,320),r=large?min(H*.91,w*1.41):w*.76,P=large?(W-w)/2:W*.02,Q=large?(H-r)/2:H-r-(window.matchMedia?.('(pointer:coarse)').matches?max(H*.08,60*W/innerWidth):H*.04)
+ let w=large?min(W*.93,H*1.15):min(W*.28,H*.31,320),r=large?min(H*.91,w*1.41):w*.72,P=large?(W-w)/2:W*.023,Q=large?(H-r)/2:H-r-(window.matchMedia?.('(pointer:coarse)').matches?max(H*.08,76*W/innerWidth):H*.04)
  if(large)rect(0,0,W,H,'#0a1722')
+ if(!large&&H>W)Q=min(Q,H-W*.39-r)
+ if(!large){
+  rect(P-6,Q-6,w+12,r+12,'#060c12',21)
+  rect(P-4,Q-4,w+8,r+8,grad(Q,Q+r,'#8696a1','#242d35','#62717b'),20)
+  rect(P-3,Q-3,w+6,r+6,'#0b1015',19)
+ }
  c.save();c.translate(P,Q);rect(0,0,w,r,'#172633',17);c.clip()
  let scale=large?min(w/925,(r-78)/842)*zoom:w/216
  mapScale=scale
@@ -571,7 +656,7 @@ function hud(){
   }
  }
  for(let [u,b,name,ang] of labels){
-  if(!large&&hypot(x-u,z-b)>98)continue
+  if(!large&&(w<148||hypot(x-u,z-b)>98))continue
   let px=large?w/2+(u-centerX)*scale:w/2+((u-x)*cos(a)+(b-z)*sin(a))*scale
   let py=large?r/2+(b-centerZ)*scale:r*.59+((b-z)*cos(a)-(u-x)*sin(a))*scale
   if(px<26||px>w-26||py<(large?56:17)||py>r-43||hypot(x-u,z-b)*scale<30||used.some(([l,d])=>abs(px-l)<(large?68:80)&&abs(py-d)<(large?38:54)))continue
@@ -581,13 +666,15 @@ function hud(){
  if(!free){circle(...goal,10/scale,'white');circle(...goal,7/scale,'#00ad80')}
  c.translate(x,z);c.rotate(a);c.scale(1/scale,1/scale)
  poly([[0,-15],[-11,11],[0,7],[11,11]],'#fff');poly([[0,-10],[-7,8],[0,4],[7,8]],'#298cf6');c.restore()
- rect(0,r-31,w,31,'#0c1824ed');txt(free?'רמת גן':titles[mode]+'  ·  '+round(dist)+' מ׳',w*.5,r-15,min(15,w/13))
+ const compact=!large&&w<160
+ rect(0,r-(compact?20:31),w,compact?20:31,'#0c1824ed')
+ txt(free?'רמת גן':(compact?'':titles[mode]+'  ·  ')+round(dist)+' מ׳',w*.5,r-(compact?10:15),compact?11:min(15,w/13))
  if(large){rect(0,0,w,34,'#0c1824ec');txt('מתחם הבורסה  ·  רמת גן',w/2,17,17);txt('↑ N',25,17,14,'#65f4cb')
  if(w>510)txt('רחובות לנהיגה בכחול בהיר',w-99,17,13,'#bdd7e7')
  if(w>450){let m=scale>2?25:100;line([[18,r-12],[18+m*scale,r-12]],'#fff',2);txt(m+' מ׳',18+m*scale/2,r-22,11)}}
  c.restore()
 }
-function resize(){let d=min(devicePixelRatio,1.25,1440/innerWidth);W=canvas.width=round(innerWidth*d);H=canvas.height=round(innerHeight*d);draw()}
+function resize(){let d=min(devicePixelRatio,1.65,1920/innerWidth,Math.sqrt(2350000/(innerWidth*innerHeight)));W=canvas.width=round(innerWidth*d);H=canvas.height=round(innerHeight*d);draw()}
 function rear(){
  let width=min(W*.21,H*.36),height=width*.27
  c.save();c.translate(W*.61,H*.04);rect(-width*.06,-H*.05,width*.12,H*.06,'#161c20');rect(-width/2-6,-5,width+12,height+12,'#13191e',12)
@@ -604,7 +691,56 @@ function rear(){
  c.save();c.translate(width/2,0);c.scale(-1,1);projectCar(c,meshes[o.type],-l,d,o.a-angle,sf,width/2,0,1.4,o.brake,160,width);c.restore()}
  c.restore()
 }
-function draw(){nav=network.route(loc,missions[max(0,mode)]);world();cockpit();if(W>H*1.15)rear();hud()}
+let streetView=null,renderScale=1,frameAverage=18,samples=0,lightMode=false
+// Adapt only the 3D pass. Keep text, speedometer and navigation sharp.
+function adaptResolution(ms){
+ if(!streetView||lightMode||ms<5||ms>230)return
+ frameAverage+=.1*(ms-frameAverage)
+ samples++
+ // Software WebGL can be much slower than the 2D renderer. Try a smaller
+ // framebuffer first, then switch if the second sample is still unplayable.
+ if(samples>=12&&frameAverage>85){
+  if(renderScale<=.625)lightMode=true
+  else renderScale=.625
+  frameAverage=18;samples=0;return
+ }
+ if(samples<45)return
+ samples=0
+ if(frameAverage>28)renderScale=max(.625,renderScale-.125)
+ else if(frameAverage<18)renderScale=min(1,renderScale+.125)
+}
+const cityCanvas=$('city')
+function initGraphics(){
+ if(typeof createStreetView!=='function')return
+ try{streetView=createStreetView(cityCanvas)}catch(err){console.warn('WebGL unavailable',err);streetView=null}
+}
+initGraphics()
+cityCanvas.addEventListener('webglcontextlost',event=>{event.preventDefault();streetView=null;draw()})
+cityCanvas.addEventListener('webglcontextrestored',()=>{initGraphics();draw()})
+function draw(){
+ nav=network.route(loc,missions[max(0,mode)])
+ cameraPose()
+ if(large){hud();return}
+ const width=min(W*.206,H*.345),height=width*.269
+ const mirror=W>H*1.15?{x:round(W*.57-width/2),y:round(H*.043),width:round(width),height:round(height)}:null
+ c.clearRect(0,0,W,H)
+ if(streetView&&!lightMode){
+  streetView(mirror,renderScale)
+  if(mode>=0&&nav.dist<140){
+   let [p,q,d]=proj(goal[0],3,goal[1])
+   if(d>2){let r=clamp(F/d,12,33);circle(p,q,r,'#0f403e');txt('⚑',p,q,r*1.4,'#71ffce')}
+  }
+ }else world()
+ cockpit()
+ if(mirror&&streetView&&!lightMode){
+  let {x,y,width:w,height:h}=mirror
+  rect(x+w*.43,0,w*.14,y,'#141b1f')
+  c.beginPath();c.roundRect(x+3,y+3,w-6,h-6,h*.16)
+  c.strokeStyle='#131a21';c.lineWidth=14;c.stroke()
+  c.strokeStyle='#596269';c.lineWidth=1.5;c.stroke()
+ }else if(mirror)rear()
+ hud()
+}
 traffic();onresize=resize;resize()
 let audio,fx,noise,voices=[],air,rolling,skid,passing,pan,started=false,last=0,paused=false,won=false,notice=0
 let mute=false,silent=false,oldShift=0,nextHorn=0
@@ -712,7 +848,7 @@ function menu(title,message,kind){
 }
 function restart(n){
  $('menu').close();mode=n;goal=targets[max(n,0)];origin();v=steer=time=look=0;gear=1;keys={};large=false;started=running=false;notice=0
- traffic();$('tip').textContent=n<0?'↑  נהיגה חופשית':'↑  התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
+ traffic();$('tip').innerHTML=n<0?'<kbd>↑</kbd> נהיגה חופשית':'<kbd>↑</kbd> התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
 }
 $('go').onclick=()=>{if(paused){$('menu').close();if(started)begin()}else restart(won?(mode+1)%3:mode)}
 $('reset').onclick=()=>restart(mode)
@@ -798,7 +934,7 @@ function tick(dt){
 }
 function frame(now){
  let dt=min(.225,(now-last)/1000);last=now
- if(running){while(dt>0&&running){tick(min(dt,.016));dt-=.016}draw();volume()}
+ if(running){adaptResolution(dt*1000);while(dt>0&&running){tick(min(dt,.016));dt-=.016}draw();volume()}
  requestAnimationFrame(frame)
 }
 requestAnimationFrame(frame)
@@ -840,7 +976,9 @@ const openingTip=$('tip').innerHTML
 $('tip').textContent='טוען את הרכבים…'
 Promise.allSettled(specs.map(async(_,i)=>{
  await loadMesh(i)
- if(!started&&meshes.filter(Boolean).length===1)$('tip').innerHTML=openingTip
- if(!running)draw()
+ if(!$('loading').hidden){
+  if(!started)$('tip').innerHTML=openingTip
+  $('loading').hidden=true
+ }
  if(showroom.open)exhibit()
-})).then(()=>{if(!meshes.some(Boolean))$('tip').textContent='טעינת הרכבים נכשלה · רענן את הדף'})
+})).then(()=>{if(!running)draw();if(!meshes.some(Boolean))$('loading').textContent='טעינת הרכבים נכשלה · רענן את הדף'})

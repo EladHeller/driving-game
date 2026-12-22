@@ -2,9 +2,24 @@
 
 A first-person browser driving game inspired by the Ramat Gan Diamond Exchange district. Navigate to the marked destination and stop inside the green zone without hitting traffic.
 
-![Looking south on HaYetsira Street](docs/hayetsira.jpg)
+[Play Bursa Drive](https://eladheller.github.io/driving-game/)
 
-![Approaching Etzel Square](docs/etzel.jpg)
+![Starting on Bialik Street](docs/bialik.jpg)
+
+![Driving along Abba Hillel Road](docs/abba-hillel.jpg)
+
+![Looking south on HaYetsira Street](docs/hayetsira-webgl.jpg)
+
+## Graphics
+
+The WebGL 2 renderer shares geometry, lighting, signals and traffic between the windscreen and rear-view mirror. The scene uses a cached sun shadow map, procedural sky, asphalt, paving and simulated reflections. The skyline beyond the map edge is illustrative. The dashboard and map are drawn separately so they stay sharp when the world resolution changes.
+
+The renderer reduces resolution during slow frames and switches to Canvas 2D if rendering remains very slow. Canvas 2D also runs when WebGL 2 is unavailable or its context is lost. This mode uses simpler buildings, shadows and mirror graphics. Hardware acceleration is recommended.
+
+- `dist/district-art.js` generates the street furniture, texture layers and packed neighbourhood geometry.
+- `dist/light.js` contains the vertex and fragment shaders.
+- `dist/renderer.js` manages WebGL resources, camera views, vehicles and navigation decals.
+- `node tests/drive.cjs` checks the geometry buffers and automatic quality selection alongside the driving tests.
 
 The streetscape uses original procedural artwork. In `dist/architecture.js`, twelve HaYetsira frontages and eight landmarks have individual profiles. Street-level imagery was used for visual comparison only. Heights, shop signs, window layouts, landscaping and parking are illustrative. When refreshing the district extract, check the footprint anchors against the new geometry and run the driving tests.
 
@@ -28,7 +43,7 @@ From the repository root, run `python3 -m http.server 8000 --directory dist` and
 
 ## Diamond Exchange District, Ramat Gan
 
-The starting position is on HaYetsira Street, just south of the northern roundabout. Press **M** to explore a north-up map. Drag to pan and use the wheel or + / − to zoom. Light roads are playable. Muted roads and rail lines provide context. The corner map rotates with the car. The navigation route follows the directed street graph to a stopping zone near Moshe Aviv Tower, Beit Avgad or Diamond Tower.
+The starting position is on Bialik Street near Menahem Begin Road. Press **M** to explore a north-up map. Drag to pan and use the wheel or + / − to zoom. Light roads are playable. Muted roads and rail lines provide context. The corner map rotates with the car. The navigation route follows the directed street graph to a stopping zone near Moshe Aviv Tower, Beit Avgad or Diamond Tower.
 
 The graph uses a local metre projection around 34.803° E, 32.086° N. It keeps a connected set of streets and junctions, including one-way tags, roundabouts and supported turn restrictions through individual nodes. It omits service roads, disconnected roads, tunnels and private access. Building outlines come from the extract. Missing heights, carriageway widths, trees, signal timings, facades and traffic behavior are approximations for gameplay. This is not a navigation aid.
 
