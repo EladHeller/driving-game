@@ -54,7 +54,7 @@ uniform sampler2DShadow sunMap;
 uniform vec2 shadowCenter;
 uniform vec3 camera;
 uniform vec4 dimensions;
-uniform float braking,clockTime;
+uniform float braking,clockTime,turnSignal;
 in vec3 P,N,tint,body;
 in vec2 uv;
 flat in vec2 mat;
@@ -174,6 +174,7 @@ void main(){
        float streak=abs(body.y/dimensions.y-mat.y-.15*(ax-.3));
        base=back?mix(vec3(.47,.012,.015),vec3(1.,.16,.06),1.-smoothstep(.005,.016,streak)):vec3(.95,.99,1.);
        glint=back?.024:.17;
+       if(body.x*turnSignal>dimensions.x*.334){result=vec4(1.,.61,.015,1.);return;}
        if(back&&braking>.5){result=vec4(1.,.17,.036,1.);return;}
      }
    }

@@ -35,6 +35,12 @@ From the repository root, run `python3 -m http.server 8000 --directory dist` and
 - M for the route map, G for the vehicle showroom, Esc to pause
 - Use the music and speaker buttons to toggle music and driving effects independently
 
+## Driving and traffic
+
+Steering uses a bicycle model with speed-dependent steering limits. Throttle and brake pressure build gradually. Releasing the steering centres the wheels while preserving your direction of travel.
+
+`dist/traffic.js` samples the lane through successive road segments, smooths it by distance travelled and sets speed from the curvature ahead. Traffic can make a U-turn along a connected bend around an island. It skips dead ends that require reversing in place. Navigation still uses the full road graph.
+
 ## Assets and tests
 
 - Run `node tests/fleet.cjs` from the repository root to check mesh indices, 36 views per car and brake lights.
@@ -59,4 +65,4 @@ node tests/roads.cjs
 node tests/drive.cjs
 ```
 
-The tests check route connectivity, arrival from every directed edge, simulated steering on each mission without traffic, and traffic movement after 90 seconds. Updated OSM data can change route lengths and intersection geometry.
+The tests check route connectivity, arrival from every directed edge, simulated steering on each mission without traffic, and roadside object clearance. They also exercise a U-turn on Harei HaGilad and measure changes in vehicle position, heading and speed over 90 seconds with cycling lights. Updated OSM data can change route lengths and intersection geometry.

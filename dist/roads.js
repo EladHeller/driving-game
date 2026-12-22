@@ -7,6 +7,26 @@ const network=(()=>{
   return {id,from,to,name,r,lanes,one,next,prev:[],x,z,u,b,len,dx,dz,angle:Math.atan2(dx,-dz),offset:one?0:Math.min(2.1,r/2),signal:marks[to]===1}
  })
  for(let e of edges)for(let i of e.next)edges[i].prev.push(e.id)
+ // A single intersection can contain several marked OSM nodes. A short
+ // connector reached only through signalized entries is inside the junction.
+ // Keep stop lines at the entrances, never in the middle of a turn.
+ const internal=edges.filter(e=>e.signal&&e.len<=15&&e.prev.length&&e.prev.every(i=>edges[i].signal))
+ const cluster=points.map((_,i)=>i)
+ function root(i){while(cluster[i]!==i)i=cluster[i];return i}
+ for(const e of internal){
+  cluster[root(e.from)]=root(e.to)
+  e.signal=false
+ }
+ const axes=new Map()
+ for(const e of edges.filter(e=>e.signal).sort((a,b)=>b.lanes-a.lanes)){
+  e.junction=root(e.to)
+  const axis=axes.get(e.junction)||e
+  axes.set(e.junction,axis)
+  // Diagonally aligned crossing roads also need opposite light phases.
+  const same=Math.abs(e.dx*axis.dx+e.dz*axis.dz)>.64
+  const horizontal=Math.abs(axis.dx)>Math.abs(axis.dz)
+  e.lightOffset=same===horizontal?10:0
+ }
  const bins=new Map()
  for(let e of edges){
   for(let i=Math.floor((Math.min(e.x,e.u)-14)/25);i<=Math.floor((Math.max(e.x,e.u)+14)/25);i++)
@@ -21,6 +41,8 @@ const network=(()=>{
    let d=Math.hypot(x-e.x-e.dx*t,z-e.z-e.dz*t)
    clear=Math.max(clear,e.r-d)
    let cost=d+1.5*(1-Math.cos(e.angle-a))-(old===e?.24:old?.next.includes(e.id)?.12:0)
+   // Another incoming arm can pass closer to the car than its own centreline near a junction.
+   if(old&&old!==e&&(old.to===e.to||old.from===e.to)&&t>e.len-5)cost+=1.8
    if(preferred===e&&d<1.65)cost-=.53
    if(cost<best){best=cost;edge=e;s=t}
   }

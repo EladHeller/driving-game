@@ -62,22 +62,8 @@ const pennant=asset(140,108,g=>{
   g.beginPath();g.moveTo(70,54+26*k);g.lineTo(47,54-13*k);g.lineTo(93,54-13*k);g.closePath();g.stroke()
  }
 })
-function streetPoles(){
- const e=edges[district.start]
- for(let i=0;i<6;i++){
-  const [u,b]=at(e,27+i*16.5,i%2?8.85:-8.6)
-  add(u,b,3,()=>{
-   let [p,q,d]=proj(u,0,b)
-   if(d<.7)return
-   const s=F/d,k=i%2?1:-1
-   line([[p,q],[p,q-6.8*s],[p+k*1.8*s,q-7.5*s]],'#70757a',max(1,s*.085))
-   rect(p+k*1.8*s-.42*s,q-7.55*s,s*.85,s*.13,'#555c62')
-   c.save();c.translate(p,q-5*s);c.rotate(-k*.32)
-   c.drawImage(pennant,k>0?0:-1.16*s,0,1.16*s,.84*s);c.restore()
-  })
- }
-}
 const {edges,at,match,wrap,missions}=network
+const trafficOptions=trafficGraph(edges)
 const titles=['מגדל משה אביב','בית אבגד','מגדל יהלום'],targets=missions.map(m=>m.goal)
 let goal=targets[0],loc,nav,cars=[]
 function origin(){
@@ -88,7 +74,7 @@ function origin(){
  loc = match(x,z,a);
 }
 origin()
-const walls=[],props=district.props.filter(([x,z])=>!(x>-93&&x< -63&&z> -152&&z<16)).map(([x,z])=>[x,z,pick(trees)]),kerbs=[],fixtures=[],paint=[]
+const walls=[],props=district.props.filter(([x,z])=>!(x>-93&&x< -63&&z> -152&&z<16)).map(([x,z])=>[x,z,pick(trees)]),kerbs=[],fixtures=[]
 const signs=new Map()
 function sign(name){
  if(!signs.has(name))signs.set(name,asset(512,108,g=>{
@@ -117,7 +103,6 @@ for(let e of physical){
  if(district.marks[key]!==undefined&&!marked.has(key)){
   marked.add(key);fixtures.push(e)
  }
- if(e.len>28||e.next.length>1&&e.name)paint.push(e)
 }
 function strip(e,s,end,left,right,col){
  const p=[at(e,s,left),at(e,end,left),at(e,end,right),at(e,s,right)]
@@ -185,17 +170,18 @@ function pavement(){
  for(let e of fixtures){
   if(hypot(e.u-X,e.b-Z)>90)continue
   for(let k=-e.r+.32;k<e.r-.45;k+=.91)strip(e,e.len-1.36,e.len+1.36,k,k+.48,'#f1eee6')
-  if(e.signal){
-   strip(e,e.len-2.65,e.len-2.3,-e.r,e.r,'#eeeae1')
-   let [p,q]=at(e,e.len,e.r+.38)
-   add(p,q,5,()=>signal(e,p,q))
-  }
+ }
+ for(const light of signals){
+  const {e,x,z}=light
+  if(hypot(x-X,z-Z)>92)continue
+  strip(e,e.len-2.65,e.len-2.3,-e.r,e.r,'#eeeae1')
+  add(x,z,6,()=>signal(light))
  }
 }
-function phase(e){let t=(time+(abs(e.dx)>abs(e.dz)?10:0))%20;return t<7?2:t<8.5?1:0}
-function signal(e,u,b){
+function phase(e){let t=(time+e.lightOffset)%20;return t<7?2:t<8.5?1:0}
+function signal({e,x:u,z:b,hx,hz}){
  if(e.dx*S-e.dz*C<.06)return
- let [p,q,d]=proj(u,0,b),[l,h,f]=proj(...[e.u,5.48,e.b])
+ let [p,q,d]=proj(u,0,b),[l,h,f]=proj(hx,5.48,hz)
  if(min(d,f)<.8)return
  let s=F/f
  line([[p,q],[p,q-5.48*F/d],[l,h]],'#343f46',max(1,.12*s))
@@ -212,6 +198,64 @@ for(let e of physical){
   bays.push({e,t,side,x,z,parked:true,type:[0,4,3,5,1,4,0,2,5,3,0][i%11],empty:i%7===3||i%13===4,a:e.angle+side*PI/2+(i%4?0:PI)})
  }
 }
+// The rendered asphalt is an even-odd polygon with islands. Also check the
+// drivable lane buffers, since the simplified curb and road models differ.
+function sidewalk(u,b,radius){
+ if(match(u,b,0).clear>=-radius)return false
+ let inside=false
+ for(const k of kerbs){
+  const dx=u-k.x,dz=b-k.z
+  if((k.z>b)!==(k.z+k.dz*k.len>b)&&dx<dz*k.dx/k.dz)inside=!inside
+  const t=clamp(dx*k.dx+dz*k.dz,0,k.len)
+  if((dx-t*k.dx)**2+(dz-t*k.dz)**2<radius**2)return false
+ }
+ if(inside)return false
+ return !bays.some(car=>abs(car.x-u)<2.8+radius&&abs(car.z-b)<1.46+radius)
+}
+// Both renderers use these same anchors. A signal can hang over a lane,
+// but its support must be on a curb outside every approach to the junction.
+const signals=[],lights=[],bollards=[],furniture=[]
+function makeStreets(){
+ function space(u,b,r){
+  return sidewalk(u,b,r)&&!props.some(([x,z])=>(x-u)**2+(z-b)**2<(r+.38)**2)
+   &&!signals.some(s=>(s.x-u)**2+(s.z-b)**2<(r+.36)**2)
+ }
+ for(const e of edges){
+  if(!e.signal)continue
+  let best=null,cost=Infinity
+  for(let back=0;back<=14;back+=.5){
+   if(back>cost)break
+   for(let side of [1,-1])for(let d=.65;d<=7;d+=.5){
+    let price=back+1.6*d+(side<0?2:0)
+    if(price>=cost)break
+    const [u,b]=at(e,e.len-back,side*(e.r+d))
+    if(!space(u,b,.5))continue
+    cost=price
+    const [hx,hz]=at(e,e.len-2)
+    best={e,x:u,z:b,hx,hz}
+   }
+  }
+  if(best)signals.push(best)
+ }
+ for(const e of physical){
+  if(e.len<17)continue
+  for(let t=11;t<e.len-3;t+=23){
+   let [x,z]=at(e,t,e.r+.78)
+   if(space(x,z,.48)&&!lights.some(l=>hypot(l.x-x,l.z-z)<3))lights.push({e,t,x,z})
+  }
+  if(e.len<34||e.name==='היצירה'||!e.name)continue
+  for(let t=6;t<e.len-4;t+=12){
+   let [x,z]=at(e,t,e.r+1.58)
+   if(space(x,z,1.19))furniture.push({e,t,x,z})
+  }
+  for(let t=4;t<e.len-4;t+=3.45){
+   let [x,z]=at(e,t,e.r+.58)
+   if(space(x,z,.36)&&!lights.some(l=>hypot(l.x-x,l.z-z)<.82))bollards.push({e,x,z})
+  }
+ }
+}
+makeStreets()
+
 function courts(){
  for(let {e,t,side,x,z} of bays){
   if(abs(z-Z)>100||abs(x-X)>100)continue
@@ -247,18 +291,17 @@ function square(){
    if(d>1)c.drawImage(trees[i],p-3*F/d,q-7.8*F/d,6*F/d,7.8*F/d)
   })
  }
- for(let e of physical){
-  if(e.name!=='היצירה'||e.z<38||e.z>112||!near(e,52))continue
-  for(let t=1;t<e.len;t+=2.1){
-   let [x,z]=at(e,t,e.r+.43)
-   add(x,z,1,()=>{
-    let [p,q,d]=proj(x,0,z)
-    if(d<.6)return
-    let s=F/d
-    rect(p-.07*s,q-.84*s,.14*s,.84*s,'#505760')
-    rect(p-.06*s,q-.78*s,.12*s,.08*s,'#d2d3d1')
-   })
-  }
+}
+function roadside(){
+ for(let {x:u,z:b} of bollards){
+  if(abs(u-X)>48||abs(b-Z)>48)continue
+  add(u,b,1,()=>{
+   let [p,q,d]=proj(u,0,b)
+   if(d<.6)return
+   let s=F/d
+   rect(p-.07*s,q-.74*s,.14*s,.74*s,'#344450')
+   rect(p-.07*s,q-.67*s,.14*s,.08*s,'#e9eadc')
+  })
  }
 }
 function facades(){
@@ -337,13 +380,16 @@ function guides(){
  }
 }
 function cameraPose(){
- X=x-.31*cos(a);Z=z-.31*sin(a);S=sin(a+look);C=cos(a+look);F=min(W*(H>W?.79:.67),H*1.1);Y=H*(H>W?.49:.46)+min(1,v/12)*H*.008
+ const seat=.31+lateralG*.083
+ X=x-seat*cos(a);Z=z-seat*sin(a)
+ S=sin(a+look);C=cos(a+look)
+ F=min(W*(H>W?.79:.67),H*1.1)
+ Y=H*((H>W?.49:.46)+pitch*.0018)
 }
 function world(){
  rect(0,0,W,Y+3,grad(0,Y,'#67b3e3','#c1e0ee','#ffefd8'))
- queue=[];pavement();courts();streetPoles();square();guides();facades()
- for(let e of paint){
-  let [u,b]=at(e,e.len*.7,e.r+1)
+ queue=[];pavement();courts();roadside();square();guides();facades()
+ for(let {e,t,x:u,z:b} of lights){
   if(hypot(X-u,Z-b)>88)continue
   add(u,b,4,()=>{
    let [p,q,d]=proj(u,0,b)
@@ -351,7 +397,8 @@ function world(){
    let s=F/d
    line([[p,q],[p,q-6*s],[p+e.dz*1.7*s,q-6.24*s]],'#465560',max(1,.1*s))
    rect(p+e.dz*1.7*s-.55*s,q-6.32*s,1.1*s,.17*s,'#243440')
-   if(e.name&&d<52)c.drawImage(sign(e.name),p-1.3*s,q-3.5*s,2.6*s,.56*s)
+   if(['היצירה','ביאליק','אבא הלל'].includes(e.name))c.drawImage(pennant,p-1.17*s,q-5.41*s,1.17*s,.86*s)
+   if(e.name&&t===11&&d<52)c.drawImage(sign(e.name),p-1.3*s,q-3.5*s,2.6*s,.56*s)
   })
  }
  for(let [u,b,img] of props){
@@ -367,9 +414,6 @@ function world(){
  queue.sort((a,b)=>b[0]-a[0]);for(let [,fn] of queue)fn()
 }
 function add(u,b,r,fn,dist){let [l,d]=local(u,b);if(d> -r&&d<580&&abs(l)<(d+r)*W/(2*F)+r)queue.push([dist??hypot(l,d),fn])}
-function lamp(u,b,k){let [p,q,d]=proj(u,0,b),[l,h,e]=proj(u+k*3,8,b);if(min(d,e)<.6)return
- let s=F/d;line([[p,q],[p,q-7.6*s],[l,h]],'#454d52',max(.7,.13*s));rect(l-.46*s,h,.92*s,.15*s,'#243441')}
-
 function vehicle(o){
  let [l,d]=local(o.x,o.z),model=meshes[o.type]||meshes.find(Boolean)
  if(!model||d<.15||abs(l)>d*W/(2*F)+3)return
@@ -382,86 +426,7 @@ function vehicle(o){
   return [o.x+p*u-q*b,0,o.z+q*u+p*b]
  }),['#10182730','#08101c66','#060b13a0'][i])
  }
- projectCar(c,model,l,d,angle,F,W/2,Y,eye,o.brake,640,W,o.parked)
-}
-function plan(o){
- while(o.route.length<16){
-  const last=o.route.at(-1)
-  const options=last.next.map(i=>edges[i])
-  const straight=options.slice().sort((a,b)=>abs(wrap(a.angle-last.angle))-abs(wrap(b.angle-last.angle)))[0]
-  o.route.push(rnd()<.48&&!last.name.startsWith('כיכר')?straight:pick(options))
- }
-}
-function sample(o,d){
- let s=o.s+d
- for(let e of o.route){
-  if(s<=e.len)return at(e,s,e.offset)
-  s-=e.len
- }
- return at(o.route.at(-1),0)
-}
-function place(o){
- const [u,b]=sample(o,0),[l,d]=sample(o,3.5)
- o.x=u;o.z=b;o.a=Math.atan2(l-u,b-d)
-}
-function spawn(e,t,type){
- const o={s:t,route:[e],v:6,type,wait:0,id:cars.length}
- plan(o);place(o);cars.push(o)
-}
-function traffic(){
- cars=[]
- spawn(edges[district.start],39,0)
- // Seed both carriageways on the Bialik approach.
- for(let [id,s,type] of [[361,10,4],[662,20,1]]){
-  const e=edges[id]
-  if(e?.name==='ביאליק'&&e.len>s)spawn(e,s,type)
- }
- for(let e of edges){
-  if(e.len<14||rnd()>.42||e.id===district.start)continue
-  let [u,b]=at(e,e.len*.4)
-  if(hypot(u-x,b-z)<35||cars.some(o=>hypot(u-o.x,b-o.z)<23))continue
-  spawn(e,e.len*.4,floor(rnd()*6))
- }
-}
-function driveAI(dt){
- for(let o of cars){
-  let limit=10,t=-o.s
-  for(let e of o.route){
-   t+=e.len
-   if(t>28)break
-   if(e.signal&&phase(e)!==2&&t>2)limit=min(limit,Math.sqrt(8*max(0,t-5.5)))
-   if(abs(wrap(e.angle-o.a))>.45)limit=min(limit,5.5)
-  }
-  const dx=sin(o.a),dz=-cos(o.a)
-  function avoid(u,b,q){
-   if(q){
-    const ax=u-o.x,az=b-o.z,across=ax*dz-az*dx
-    const facing=cos(q.a-o.a)
-    if(abs(across)>2.1)return
-    if(facing<.65){
-     // At crossing approaches, only one driver yields to prevent mutual waiting.
-     const along=ax*dx+az*dz,other=-ax*sin(q.a)+az*cos(q.a)
-     if(other>0&&(along<other-.25||abs(along-other)<=.25&&o.id<q.id))return
-     if(facing<-.8&&abs(across)>1.45)return
-    }
-   }
-   const l=(u-o.x)*dx+(b-o.z)*dz
-   if(l>.05&&l<23&&abs((u-o.x)*dz-(b-o.z)*dx)<2.25)limit=min(limit,Math.sqrt(max(0,l-6.3)*8))
-  }
-  avoid(x,z)
-  for(let q of cars)if(q!==o&&abs(q.x-o.x)<24&&abs(q.z-o.z)<24)avoid(q.x,q.z,q)
-  o.brake=limit<o.v||limit<.4;o.v=min(limit,o.v+dt*2.5)
-  o.wait=o.v<.3?o.wait+dt:0
-  if(o.wait>19&&hypot(o.x-x,o.z-z)>115){
-   const e=pick(paint),pos=at(e,e.len*.5)
-   if(hypot(pos[0]-x,pos[1]-z)>145&&cars.every(other=>hypot(other.x-pos[0],other.z-pos[1])>20)){
-    o.route=[e];o.s=e.len*.5;o.wait=0;plan(o)
-   }
-  }
-  o.s+=o.v*dt
-  while(o.s>=o.route[0].len){o.s-=o.route.shift().len;plan(o)}
-  place(o)
- }
+ projectCar(c,model,l,d,angle,F,W/2,Y,eye,o.brake,640,W,o.parked,indicator(o))
 }
 function marker(){
  if(mode<0)return
@@ -555,10 +520,10 @@ function cockpit(){
   line([[p,y],[p+cos(angle)*61,y+sin(angle)*61]],'#ff623c',3.6)
   circle(p,y,8,'#778896');circle(p,y,6,'#19232b')
  }
- dial(-121,.8+speed%28/8,8,'×1000');dial(121,speed,160,'km/h')
+ dial(-121,rpm/1000,8,'×1000');dial(121,speed,160,'km/h')
  txt(speed,0,-166,50,'white',600);txt('km/h',0,-133,13,'#c0d0de')
  rect(-15,-228,30,27,'#144641',6);txt(gear>0?'D':'R',0,-214,18,'#7effd7')
- c.translate(0,-42);c.rotate(steer*2.8)
+ c.translate(0,-42);c.rotate(steer*6.8)
  function rim(r,width,color){arc(0,0,r,0,T,width,color)}
  rim(239,46,'#06090e')
  rim(239,42,grad(-264,-99,'#68727b','#29333e','#192129','#0a1017'))
@@ -688,7 +653,7 @@ function rear(){
  for(let e of physical)if(near(e,62))plane([at(e,-.6,-e.r),at(e,e.len+.6,-e.r),at(e,e.len+.6,e.r),at(e,-.6,e.r)].map(([x,z])=>[x,0,z]),'#515962')
  for(let {u,b,l,d,height} of walls)if(hypot(X-u,Z-b)<68&&points(u,b)[1]>1&&points(l,d)[1]>1)plane([[u,0,b],[l,0,d],[l,height,d],[u,height,b]],'#536677')
  for(let o of cars){let [l,d]=points(o.x,o.z);if(d<2||d>65||abs(l)>d||min(abs(o.x-x),abs(o.z-z))>7)continue
- c.save();c.translate(width/2,0);c.scale(-1,1);projectCar(c,meshes[o.type],-l,d,o.a-angle,sf,width/2,0,1.4,o.brake,160,width);c.restore()}
+ c.save();c.translate(width/2,0);c.scale(-1,1);projectCar(c,meshes[o.type],-l,d,o.a-angle,sf,width/2,0,1.4,o.brake,160,width,false,indicator(o));c.restore()}
  c.restore()
 }
 let streetView=null,renderScale=1,frameAverage=18,samples=0,lightMode=false
@@ -741,7 +706,7 @@ function draw(){
  }else if(mirror)rear()
  hud()
 }
-traffic();onresize=resize;resize()
+
 let audio,fx,noise,voices=[],air,rolling,skid,passing,pan,started=false,last=0,paused=false,won=false,notice=0
 let mute=false,silent=false,oldShift=0,nextHorn=0
 try{mute=localStorage.effectsOff==='1';silent=localStorage.musicOff==='1'}catch{}
@@ -813,10 +778,10 @@ function volume(){
  let t=audio.currentTime,speed=abs(v),gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS||keys.Space
  const set=(p,val,tau=.08)=>p.setTargetAtTime(val,t,tau)
  set(fx.gain,mute?0:1,.012)
- let shift=gear<0?0:speed<7?0:speed<13?1:2
+ let shift=ratio
  if(shift!==oldShift&&running)hit(96,.16,.06)
  oldShift=shift
- let freq=28+speed*[12,6.7,4.65][shift]+(gas?8:0)+.65*sin(t*21)+.37*sin(t*36)
+ let freq=rpm/30+.65*sin(t*21)+.37*sin(t*36)
  voices.forEach(([p,g],i)=>{
   set(p,freq*[1,2.003,3,4.01,6][i],.105)
   set(g,running?[.085,.054,.033,.023,.011][i]*(gas?1.4:.61)*(1+.07*sin(t*17+i)):0,.045)
@@ -833,7 +798,7 @@ function volume(){
  set(passing.g,running?near*.44:0)
  set(air.g,running?.095*(speed/21)**1.6:0)
  set(rolling.g,running?.014+speed*.011:0);set(rolling.f.frequency,105+speed*9)
- set(skid.g,running&&speed>5&&(brake||abs(steer)*speed>3.8)?min(.14,speed*.008):0,.035)
+ set(skid.g,running&&speed>5&&(keys.Space||abs(lateralG)>.58)?min(.14,speed*.008):0,.035)
  set(skid.f.frequency,1080+speed*54+70*sin(t*32))
 }
 $('sound').onclick=()=>{mute=!mute;updateSoundUI();if(!mute)engine();volume()}
@@ -847,7 +812,7 @@ function menu(title,message,kind){
  $('menu').showModal()
 }
 function restart(n){
- $('menu').close();mode=n;goal=targets[max(n,0)];origin();v=steer=time=look=0;gear=1;keys={};large=false;started=running=false;notice=0
+ $('menu').close();mode=n;goal=targets[max(n,0)];origin();v=steer=time=look=throttle=pedal=pitch=lateralG=ratio=oldShift=0;rpm=820;gear=1;keys={};large=false;started=running=false;notice=0
  traffic();$('tip').innerHTML=n<0?'<kbd>↑</kbd> נהיגה חופשית':'<kbd>↑</kbd> התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
 }
 $('go').onclick=()=>{if(paused){$('menu').close();if(started)begin()}else restart(won?(mode+1)%3:mode)}
@@ -876,7 +841,7 @@ canvas.onpointermove=e=>{
  hud()
 }
 canvas.onlostpointercapture=()=>drag=null
-function reverse(){if(abs(v)<.6){gear*=-1;v=0;begin();hit(225,.13,.092,true)}}
+function reverse(){if(abs(v)<.6){gear*=-1;v=throttle=pedal=0;begin();hit(225,.13,.092,true)}}
 $('rev').onclick=reverse
 onkeydown=e=>{
  if(showroom.open)return
@@ -909,22 +874,53 @@ function collision(o){
  }
  return true
 }
+// Kinematic bicycle model at the centre of the car. SI units throughout.
+// Pedal pressure and wheel angle are continuous even with binary keyboard input.
+let throttle=0,pedal=0,lateralG=0,pitch=0,rpm=820,ratio=0
+function settle(value,target,rate,dt){
+ return value+(target-value)*(1-Math.exp(-rate*dt))
+}
+function drivePlayer(dt){
+ const brake=keys.ArrowDown||keys.KeyS||keys.Space
+ const gas=!brake&&(keys.ArrowUp||keys.KeyW)
+ const dir=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA))
+ const speed=abs(v),wheelbase=2.68
+ throttle=settle(throttle,gas?1:0,gas?6:13,dt)
+ pedal=settle(pedal,brake?1:0,brake?13:19,dt)
+ const resistance=.32+.019*speed+.0022*speed*speed
+ const thrust=gear>0?3.95/(1+.039*speed):2.9
+ const acc=thrust*throttle-resistance-pedal*(keys.Space?9.4:7.1)
+ const nextSpeed=clamp(speed+acc*dt,0,gear>0?21:5)
+ // Limit lateral acceleration at speed, while keeping full lock for parking.
+ const lock=min(.595,Math.atan(wheelbase*6.25/max(1,speed*speed)))
+ const rate=dir===0?9:dir*steer<0?9.5:4.8
+ steer=settle(steer,dir*lock,rate,dt)
+ if(abs(steer)<.0001)steer=0
+ const tan=Math.tan(steer),slip=Math.atan(.46*tan)
+ const travel=gear*(speed+nextSpeed)*.5*dt
+ const yaw=travel*cos(slip)*tan/wheelbase
+ const direction=a+.5*yaw+slip
+ const angle=a+yaw
+ let U=x+sin(direction)*travel,B=z-cos(direction)*travel
+ const preferred=mode<0?null:missions[mode].next[loc.e.id]
+ const next=match(U,B,angle,loc.e,preferred)
+ if(next.clear<.91&&next.clear<loc.clear){
+  if(speed>.6&&time>=notice)hit(104,.13,.07,true)
+  v=0;throttle=0;notice=time+1.3
+ }else{
+  x=U;z=B;a=angle;loc=next;v=gear*nextSpeed
+ }
+ look=settle(look,((keys.KeyE?1:0)-(keys.KeyQ?1:0))*1.1,9,dt)
+ lateralG=settle(lateralG,clamp(v*yaw/(dt*9.81),-.72,.72),6,dt)
+ pitch=settle(pitch,clamp(gear*(abs(v)-speed)/dt,-7,4),5,dt)
+ if(gear<0)ratio=0
+ else if(ratio<2&&nextSpeed>[7.6,14][ratio])ratio++
+ else if(ratio>0&&nextSpeed<[0,6,11.8][ratio])ratio--
+ rpm=settle(rpm,max(820,750+nextSpeed*[350,205,143][ratio]+throttle*360),8,dt)
+}
 function tick(dt){
  time+=dt
- let gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS||keys.Space,dir=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA))
- v=gear*clamp(abs(v)+dt*(brake?-8:gas?4.1-.16*abs(v):-.64-.003*v*v),0,gear>0?21:5)
- let target=dir*min(.58,4.2/(abs(v)+.1))
- steer+=(target-steer)*(1-Math.exp(-dt*(dir?5:10)))
- look+=(((keys.KeyE?1:0)-(keys.KeyQ?1:0))*1.1-look)*(1-Math.exp(-dt*9))
- let angle=a+clamp(v*Math.tan(steer)/2.68,-1.22,1.22)*dt
- if(abs(v)>.1&&!dir&&abs(steer)<.08){
-  let diff=wrap(loc.e.angle-angle)
-  if(abs(diff)<.24)angle+=diff*min(1,dt*5)
- }
- let U=x+sin(angle)*v*dt,B=z-cos(angle)*v*dt
- let next=match(U,B,angle,loc.e,mode<0?null:missions[mode].next[loc.e.id])
- if(next.clear<.57){v=0;notice=time+1.3}
- else{x=U;z=B;a=angle;loc=next}
+ drivePlayer(dt)
  driveAI(dt)
  let crash=cars.find(collision);if(crash){impact(crash);menu('התנגשת ברכב','הנסיעה הסתיימה אחרי '+round(time)+' שניות. נסה לשמור מרחק ולבלום לפני הצומת.',2);return}
  let near=mode>=0&&arrived()
@@ -972,6 +968,7 @@ spin.onpointerdown=e=>{spin.setPointerCapture(e.pointerId);spin.style.cursor='gr
 spin.onpointermove=e=>{if(spin.hasPointerCapture(e.pointerId)){yaw+=e.movementX*6/spin.clientWidth;exhibit()}}
 spin.onlostpointercapture=()=>spin.style.cursor='grab'
 showroom.onkeydown=e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){yaw+=e.key==='ArrowLeft'?-.14:.14;exhibit()}}
+traffic();onresize=resize;resize()
 const openingTip=$('tip').innerHTML
 $('tip').textContent='טוען את הרכבים…'
 Promise.allSettled(specs.map(async(_,i)=>{

@@ -2,13 +2,35 @@
 const fs=require('fs'),vm=require('vm')
 let el=new Proxy({style:{},getContext(){return el}},{get:(t,k)=>k in t?t[k]:()=>el})
 let env={assert:require('node:assert/strict'),console,innerWidth:1280,innerHeight:800,devicePixelRatio:1,document:{getElementById:()=>el,querySelectorAll:()=>[],createElement:()=>el},onblur:null,onresize:null,onkeydown:null,onkeyup:null,requestAnimationFrame(){},window:{}}
-vm.runInNewContext(['fleet','district','roads','architecture','district-art','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
+vm.runInNewContext(['fleet','district','roads','architecture','district-art','traffic','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
 assert.equal(new Set(district.blocks.map(b=>architecture(...b).site).filter(Boolean)).size,12)
 assert(walls.every(w=>Number.isFinite(w.height)&&w.height>0&&w.style))
 assert(bays.length>40)
 assert.equal(loc.e.name,'ביאליק')
-assert.equal(phase({dx:1,dz:0}),0)
-assert.equal(phase({dx:0,dz:1}),2)
+assert.equal(phase(edges[5]),0)
+assert.equal(phase(edges[221]),2)
+assert.equal(signals.length,edges.filter(e=>e.signal).length)
+assert(signals.length>0&&lights.length>0&&bollards.length>0)
+for(const [objects,radius] of [[signals,.5],[lights,.48],[bollards,.36],[furniture,1.19]]){
+ for(const item of objects){
+  const {x,z}=item
+  assert(sidewalk(x,z,radius))
+  // Independently sample the actual even-odd asphalt mask at the base.
+  for(let i=0;i<9;i++){
+   const u=x+cos(i*PI/4)*(i===8?0:radius-.01),b=z+sin(i*PI/4)*(i===8?0:radius-.01)
+   let inside=false
+   for(const ring of district.curbs){
+    let [l,d]=ring.at(-1)
+    for(const [p,q] of ring){
+     if((q>b)!==(d>b)&&u<(l-p)*(b-q)/(d-q)+p)inside=!inside
+     l=p;d=q
+    }
+   }
+   assert(!inside,'Street furniture intersects the asphalt')
+  }
+ }
+}
+console.log('Sidewalk bases checked',signals.length,lights.length,bollards.length,furniture.length)
 const art=streetArt(),groups=streetGeometry(art)
 assert(art.tiles.length<=256)
 let bytes=0
@@ -51,7 +73,65 @@ for(let i=0;i<3;i++){
  }
  assert(won);console.log('Completed',titles[i])
 }
-restart(0);for(let j=0;j<1800;j++)driveAI(.05)
+// Continuous steering with no road-heading correction on release.
+restart(0)
+a+=.12;const freeHeading=a
+v=5;drivePlayer(.05);assert.equal(a,freeHeading)
+keys={ArrowRight:true}
+for(let j=0;j<5;j++)drivePlayer(.05)
+assert(a>freeHeading)
+restart(0);gear=-1;v=-2
+const beforeReverse=a
+keys={ArrowRight:true}
+for(let j=0;j<5;j++)drivePlayer(.05)
+assert(a<beforeReverse)
+restart(0);v=16;keys={ArrowRight:true}
+for(let j=0;j<9;j++)drivePlayer(.05)
+assert(steer>0&&steer<.09)
+restart(0);v=6;keys={ArrowDown:true}
+drivePlayer(.05);assert(v>5.7&&v<6)
+for(let j=0;j<24;j++)drivePlayer(.05)
+assert.equal(v,0)
+
+// Force the left-hand U-turn on Harei HaGilad. The two interior OSM
+// nodes must not trigger additional stops inside the turn.
+restart(0);cars=[]
+const choices=trafficOptions[205]
+trafficOptions[205]=choices.filter(e=>e.id===627)
+assert.equal(trafficOptions[205].length,1)
+spawn(edges[706],edges[706].len-15,0)
+trafficOptions[205]=choices
+const car=cars[0]
+let rotation=0,blink=false
+for(let i=0;i<170;i++){
+ const heading=car.a
+ time+=.05;driveAI(.05)
+ const change=wrap(car.a-heading)
+ assert(abs(change)<.055)
+ rotation+=change
+ if(indicator(car)===-1)blink=true
+ assert(car.v>1.5)
+ assert(match(car.x,car.z,car.a).clear>1)
+}
+assert(blink&&rotation< -2.9&&rotation> -3.45)
+console.log('Continuous U-turn',round(rotation*180/PI),'degrees')
+
+// Advance the signal clock exactly as tick() does, without moving the player.
+restart(0)
+let peakYaw=0,peakDistance=0
+for(let j=0;j<1800;j++){
+ const previous=cars.map(o=>[o.x,o.z,o.a,o.v])
+ time+=.05
+ driveAI(.05)
+ for(let o of cars){
+  const [px,pz,angle,speed]=previous[o.id]
+  peakYaw=max(peakYaw,abs(wrap(o.a-angle)))
+  peakDistance=max(peakDistance,hypot(o.x-px,o.z-pz))
+  assert(abs(o.v-speed)<.31)
+ }
+}
+console.log('Max change in 50 ms',peakYaw*180/PI,'degrees,',peakDistance,'metres')
+assert(peakYaw<.055&&peakDistance<.53)
 console.log('vehicles moving',cars.filter(o=>o.v>1).length,cars.length)
 assert(cars.filter(o=>o.v>1).length>cars.length*.25)
 `,env)

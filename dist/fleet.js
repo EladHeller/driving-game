@@ -14,7 +14,7 @@ function unpack(buffer,texture,width,height,length,sign=1){
  }
  return {points,indices:new Uint16Array(buffer,4+14*n),texture,width,height,length,screen:new Float32Array(n*6)}
 }
-function raster(model,rgba,depth,w,h,cx,cy,f,side,dist,eye,L,M,brake){
+function raster(model,rgba,depth,w,h,cx,cy,f,side,dist,eye,L,M,brake,turn=0){
  const {points:p,indices,texture,screen:q}=model
  depth.fill(0,0,w*h);rgba.fill(0,0,w*h*4)
  for(let i=0,j=0;i<p.length;i+=8,j+=6){
@@ -69,6 +69,9 @@ function raster(model,rgba,depth,w,h,cx,cy,f,side,dist,eye,L,M,brake){
      if(tail){
       red=brake?255:led?255:131;green=brake?(led?153:32):led?56:12;blue=brake?26:20;light=1
      }
+     if(lx*turn>model.width*.33&&ax<.44&&Math.abs(dy)<.04){
+      red=255;green=159;blue=6;light=1
+     }
      if(localZ>0&&ny>.27&&ny<.286&&ax<.4){light*=.64}
      let ph=localZ>0?model.plateY:.47
      if(Math.abs(lx)<.273&&Math.abs(ly-ph)<.073&&model.plate){
@@ -107,16 +110,16 @@ async function loadMesh(i){
  m.plate=g.getImageData(0,0,256,68).data
  meshes[i]=m
 }
-function projectCar(ctx,m,side,d,angle,f,cx,cy,eye,brake,maxSize,viewport,parked=false){
+function projectCar(ctx,m,side,d,angle,f,cx,cy,eye,brake,maxSize,viewport,parked=false,turn=0){
  if(!m||d<.15)return
  if((d>44&&f/d<27)||(parked&&d>12)){
   // Distant vehicles reuse small views of the same mesh, sampled every five degrees.
-  const delta=Math.atan2(side,d),n=Math.round((angle-delta)*36/Math.PI),key=m.id+':'+n+':'+Number(brake)
+  const delta=Math.atan2(side,d),n=Math.round((angle-delta)*36/Math.PI),key=m.id+':'+n+':'+Number(brake)+':'+turn
   if(!farViews.has(key)){
    if(farViews.size>260)farViews.delete(farViews.keys().next().value)
    let el=document.createElement('canvas');el.width=176;el.height=76
    let g=el.getContext('2d'),img=g.createImageData(176,76),r=n*Math.PI/36
-   raster(m,img.data,new Float32Array(176*76),176,76,88,15,1920,0,60,1.38,Math.cos(r),Math.sin(r),brake)
+   raster(m,img.data,new Float32Array(176*76),176,76,88,15,1920,0,60,1.38,Math.cos(r),Math.sin(r),brake,turn)
    g.putImageData(img,0,0);farViews.set(key,el)
   }
   const k=f/d/32,kw=k/Math.cos(delta)
@@ -145,7 +148,7 @@ function projectCar(ctx,m,side,d,angle,f,cx,cy,eye,brake,maxSize,viewport,parked
   pool[size]={el,g,data:g.createImageData(size,size),depth:new Float32Array(size*size)}
  }
  const {el,g,data,depth}=pool[size]
- raster(m,data.data,depth,size,h,(cx-left)*scale,(cy-top)*scale,f*scale,side,d,eye,L,M,brake)
+ raster(m,data.data,depth,size,h,(cx-left)*scale,(cy-top)*scale,f*scale,side,d,eye,L,M,brake,turn)
  g.clearRect(0,h,w+1,1);g.putImageData(data,0,0,0,0,w+1,h)
  ctx.drawImage(el,0,0,w,h,left,top,w/scale,h/scale)
 }

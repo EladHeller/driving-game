@@ -220,6 +220,7 @@ function createStreetView(canvas3d){
    gl.uniform4f(scene.dimensions,m.width,m.height,m.length,m.plateY)
    gl.uniform1f(scene.lampHeight,m.lamp)
    gl.uniform1f(scene.braking,o.brake?1:0)
+   gl.uniform1f(scene.turnSignal,indicator(o))
    gl.drawElements(G.TRIANGLES,m.indices.length,G.UNSIGNED_SHORT,0)
   }
  }

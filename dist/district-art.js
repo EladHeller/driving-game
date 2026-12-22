@@ -274,28 +274,25 @@ function streetGeometry(art){
  for(const e of fixtures){
   group(e.u,e.b,132)
   for(let r=-e.r+.32;r<e.r-.45;r+=.91)stripe(e,e.len-1.36,e.len+1.36,r,r+.48,ivory,.023)
-  if(!e.signal)continue
+ }
+ for(const {e,x,z,hx,hz} of signals){
+  group(x,z,132)
   stripe(e,e.len-2.65,e.len-2.3,-e.r,e.r,ivory)
-  let p=axis(e.u,e.b,-e.dz,e.dx)
-  prism(p,e.r+.3,e.r+.45,0,5.7,-.08,.08,steel)
-  prism(p,-.14,e.r+.42,5.54,5.7,-.08,.08,steel)
+  const length=hypot(hx-x,hz-z),arm=axis(x,z,(hx-x)/length,(hz-z)/length)
+  prism(arm,-.08,.08,0,5.7,-.08,.08,steel)
+  prism(arm,0,length,5.54,5.7,-.08,.08,steel)
+  const p=axis(hx,hz,-e.dz,e.dx)
   prism(p,-.36,.36,4,5.74,-.16,.16,'#17212a')
   for(let i=0;i<3;i++){
    const h=5.4-i*.52,pt=j=>p(.208*cos(j*T/12),h+.208*sin(j*T/12),-.17)
-   for(let j=0;j<12;j++)quad(pt(j),pt(j+1),p(0,h,-.17),p(0,h,-.17),['#ff3022','#ffae10','#1cff8d'][i],11,abs(e.dx)>abs(e.dz)?10:0,i,0,i)
+   for(let j=0;j<12;j++)quad(pt(j),pt(j+1),p(0,h,-.17),p(0,h,-.17),['#ff3022','#ffae10','#1cff8d'][i],11,e.lightOffset,i,0,i)
    prism(p,-.245,.245,h+.207,h+.25,-.48,-.16,'#161d23')
   }
  }
 
 
- // Keep poles clear of other carriageways, including turn lanes at junctions.
- const clear=(u,b,margin)=>match(u,b,0).clear < -margin
  const english={'ביאליק':'BIALIK','אבא הלל':'ABBA HILLEL','היצירה':'HAYETSIRA','מנחם בגין':'MENAHEM BEGIN','הרי הגלעד':'HAREY HAGILAD'}
- for(let e of physical){
-  if(e.len<17)continue
-  for(let t=11;t<e.len-3;t+=23){
-   let [u,b]=at(e,t,e.r+.69)
-   if(!clear(u,b,.36))continue
+ for(const {e,t,x:u,z:b} of lights){
    group(u,b,132)
    const p=axis(u,b,-e.dz,e.dx)
    prism(p,-.075,.075,0,7.4,-.075,.075,'#667279')
@@ -312,14 +309,8 @@ function streetGeometry(art){
     quad(p(-1.42,5.39,0),p(-.06,5.76,0),p(-.06,4.81,0),p(-1.42,4.43,0),white,5,flag)
     prism(p,-.12,.12,3.92,4.19,-.12,.12,'#286095')
    }
-  }
  }
- // Set furniture back behind the curb. Skip junctions, parking courts and trees.
- for(let e of physical){
-  if(e.len<34||e.name==='היצירה'||!e.name)continue
-  for(let t=6;t<e.len-4;t+=12){
-   const [u,b]=at(e,t,e.r+1.45)
-   if(!clear(u,b,1.12)||props.some(([x,z])=>hypot(u-x,b-z)<1.7))continue
+ for(const {e,t,x:u,z:b} of furniture){
    group(u,b,69)
    let p=axis(u,b,e.dx,e.dz)
    if(t%24===6){
@@ -336,15 +327,12 @@ function streetGeometry(art){
     prism(p,-.28,.28,.88,1,-.27,.27,'#152b30')
     prism(p,-.27,.27,.71,.84,-.26,.26,'#111e25')
    }
-  }
-  for(let t=4;t<e.len-4;t+=3.45){
-   const [u,b]=at(e,t,e.r+.42)
-   if(!clear(u,b,.29)||abs(t-11)<.45||abs(t-34)<.45)continue
+ }
+ for(const {e,x:u,z:b} of bollards){
    group(u,b,59)
    const p=axis(u,b,e.dx,e.dz)
    prism(p,-.07,.07,0,.74,-.07,.07,'#344450')
    prism(p,-.075,.075,.59,.67,-.075,.075,'#e9eadc')
-  }
  }
  const planting=[...props.map(([x,z])=>[x,z]),[-54,85],[-59,87],[-58,82]]
  for(let [u,b] of planting){
@@ -357,8 +345,8 @@ function streetGeometry(art){
   }
   group(u,b,55)
   let p=axis(u,b)
-  prism(p,-.81,.81,0,.09,-.81,.81,'#6b634f')
-  if(random()>.57&&clear(u,b,1.18)){
+  if(sidewalk(u,b,1.16))prism(p,-.81,.81,0,.09,-.81,.81,'#6b634f')
+  if(random()>.57&&sidewalk(u,b,1.18)){
    prism(p,-.82,.82,.06,.46,-.82,.82,'#aba290')
    for(let j=0;j<2;j++){
     let q=axis(u,b,cos(j*1.57),sin(j*1.57))
