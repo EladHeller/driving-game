@@ -93,6 +93,52 @@ drivePlayer(.05);assert(v>5.7&&v<6)
 for(let j=0;j<24;j++)drivePlayer(.05)
 assert.equal(v,0)
 
+// The gap between two lane buffers here is over ten metres from a curb.
+restart(-1);cars=[]
+x=251;z=-128;a=PI/2;v=6;loc=match(x,z,a)
+assert(match(254,-128,a).clear<.91)
+keys={ArrowUp:true}
+for(let j=0;j<60;j++)drivePlayer(.016)
+assert(x>257&&v>6&&notice===0)
+
+// Exercise the straight HaYetsira curb with a glancing approach, then a
+// perpendicular impact and recovery in either direction using forward gear.
+const testCurb=kerbs.reduce((p,q)=>p.len>q.len?p:q)
+const clearance=()=>(z-testCurb.z)*testCurb.dx-(x-testCurb.x)*testCurb.dz
+function approach(angle){
+ restart(-1);cars=[]
+ ;[x,z]=at(testCurb,60,1.3)
+ a=Math.atan2(testCurb.dx,-testCurb.dz)-angle
+ v=8;loc=match(x,z,a);keys={ArrowUp:true}
+}
+function advance(frames){
+ for(let j=0;j<frames;j++){
+  time+=.016;drivePlayer(.016)
+  assert(clearance()>=.90999)
+ }
+}
+approach(.18)
+advance(30)
+assert(v>6&&clearance()<1.1)
+for(const key of ['ArrowRight','ArrowLeft']){
+ approach(PI/2)
+ advance(25)
+ assert(v<1&&throttle>.8)
+ const px=x,pz=z
+ keys[key]=true
+ advance(115)
+ assert(gear===1&&hypot(x-px,z-pz)>1.5&&clearance()>1.1)
+}
+// A long step at maximum speed must not tunnel. Manual reverse still works.
+approach(PI/2)
+v=21
+drivePlayer(.05)
+assert(clearance()>=.90999&&v===0)
+reverse()
+advance(60)
+assert(gear===-1&&v<0&&clearance()>1.5)
+console.log('Crossed open asphalt, slid along curb and recovered in forward gear')
+
 // Force the left-hand U-turn on Harei HaGilad. The two interior OSM
 // nodes must not trigger additional stops inside the turn.
 restart(0);cars=[]

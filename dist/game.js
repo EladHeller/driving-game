@@ -96,6 +96,49 @@ for(let ring of district.curbs)for(let i=0;i<ring.length;i++){
  if(len<.05)continue
  kerbs.push({x:u,z:b,dx:(l-u)/len,dz:(d-b)/len,len})
 }
+// Match the asphalt outline in both renderers, including traffic islands.
+// Index segments with enough padding for the player centre and a short step.
+const bodyRadius=.91,curbGrid=new Map()
+function curbCell(p){return floor(p/12)}
+for(const k of kerbs){
+ const u=k.x+k.dx*k.len,b=k.z+k.dz*k.len
+ for(let i=curbCell(min(k.x,u)-1);i<=curbCell(max(k.x,u)+1);i++)
+  for(let j=curbCell(min(k.z,b)-1);j<=curbCell(max(k.z,b)+1);j++){
+   const key=i*1000+j
+   if(!curbGrid.has(key))curbGrid.set(key,[])
+   curbGrid.get(key).push(k)
+  }
+}
+function curbContact(u,b){
+ const nearby=curbGrid.get(curbCell(u)*1000+curbCell(b))
+ if(!nearby)return
+ let best=bodyRadius**2,nx,nz
+ for(const k of nearby){
+  const dx=u-k.x,dz=b-k.z,t=clamp(dx*k.dx+dz*k.dz,0,k.len)
+  const px=dx-t*k.dx,pz=dz-t*k.dz,d=px*px+pz*pz
+  if(d<best){best=d;nx=px;nz=pz}
+ }
+ if(nx===undefined)return
+ const distance=Math.sqrt(best)
+ return {nx:nx/distance,nz:nz/distance,depth:bodyRadius-distance}
+}
+// Steps shorter than the radius keep the centre on the road side. Resolve
+// adjoining segments together and retain the last safe point in tight corners.
+function moveAlongCurbs(dx,dz){
+ const steps=Math.ceil(hypot(dx,dz)/.4)
+ let contact
+ for(let i=0;i<steps;i++){
+  let u=x+dx/steps,b=z+dz/steps,k=curbContact(u,b)
+  for(let pass=0;k&&pass<5;pass++){
+   contact=k
+   u+=k.nx*(k.depth+.00001);b+=k.nz*(k.depth+.00001)
+   k=curbContact(u,b)
+  }
+  if(k)break
+  x=u;z=b
+ }
+ return contact
+}
 const physical=edges.filter(e=>e.one||e.from<e.to||!e.next.length&&!e.prev.length||!edges.some(q=>q.from===e.to&&q.to===e.from))
 const marked=new Set()
 for(let e of physical){
@@ -900,23 +943,34 @@ function drivePlayer(dt){
  const travel=gear*(speed+nextSpeed)*.5*dt
  const yaw=travel*cos(slip)*tan/wheelbase
  const direction=a+.5*yaw+slip
- const angle=a+yaw
- let U=x+sin(direction)*travel,B=z-cos(direction)*travel
- const preferred=mode<0?null:missions[mode].next[loc.e.id]
- const next=match(U,B,angle,loc.e,preferred)
- if(next.clear<.91&&next.clear<loc.clear){
-  if(speed>.6&&time>=notice)hit(104,.13,.07,true)
-  v=0;throttle=0;notice=time+1.3
- }else{
-  x=U;z=B;a=angle;loc=next;v=gear*nextSpeed
+ const contact=moveAlongCurbs(sin(direction)*travel,-cos(direction)*travel)
+ a+=yaw
+ v=gear*nextSpeed
+ if(contact){
+  const {nx,nz}=contact
+  const inward=clamp(gear*(nz*cos(direction)-nx*sin(direction)),0,1)
+  const side=gear*(nx*cos(a)+nz*sin(a))
+  // Align with a glancing edge. At a square impact the steering input
+  // chooses the exit even from rest, without changing gear or cutting gas.
+  const assisted=gas&&dir&&inward>.85
+  const turn=assisted?dir*gear:abs(side)>.08?Math.sign(side):0
+  a+=turn*min(Math.asin(inward),dt*(assisted?1.65:.95))
+  v*=Math.exp(-dt*8*inward**2)
+  if(inward>.97)v=dir?gear*min(abs(v),.5):0
+  if(speed*inward>1.2&&time>=notice){
+   hit(104,.13,.07,true);notice=time+.85
+  }
  }
+ const preferred=mode<0?null:missions[mode].next[loc.e.id]
+ loc=match(x,z,a,loc.e,preferred)
  look=settle(look,((keys.KeyE?1:0)-(keys.KeyQ?1:0))*1.1,9,dt)
  lateralG=settle(lateralG,clamp(v*yaw/(dt*9.81),-.72,.72),6,dt)
  pitch=settle(pitch,clamp(gear*(abs(v)-speed)/dt,-7,4),5,dt)
+ const actualSpeed=abs(v)
  if(gear<0)ratio=0
- else if(ratio<2&&nextSpeed>[7.6,14][ratio])ratio++
- else if(ratio>0&&nextSpeed<[0,6,11.8][ratio])ratio--
- rpm=settle(rpm,max(820,750+nextSpeed*[350,205,143][ratio]+throttle*360),8,dt)
+ else if(ratio<2&&actualSpeed>[7.6,14][ratio])ratio++
+ else if(ratio>0&&actualSpeed<[0,6,11.8][ratio])ratio--
+ rpm=settle(rpm,max(820,750+actualSpeed*[350,205,143][ratio]+throttle*360),8,dt)
 }
 function tick(dt){
  time+=dt
@@ -926,7 +980,7 @@ function tick(dt){
  let near=mode>=0&&arrived()
  if(near&&abs(v)<.45){menu('הגעת ליעד!',titles[mode]+' · '+round(time)+' שניות ללא התנגשות.<br>היעד הבא הוא '+titles[(mode+1)%3],1);return}
  $('tip').style.display=near||time<notice?'flex':'none'
- if(near||time<notice)$('tip').textContent=near?'בלום עד עצירה':'חזור לכביש · R להילוך אחורי'
+ if(near||time<notice)$('tip').textContent=near?'בלום עד עצירה':'המשך ללחוץ על הגז ופנה לכיוון הכביש'
 }
 function frame(now){
  let dt=min(.225,(now-last)/1000);last=now
