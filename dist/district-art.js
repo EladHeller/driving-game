@@ -99,7 +99,9 @@ function groundPlan(){
    g.beginPath();path([at(e,t-1.43,3.34*side),at(e,t+1.43,3.34*side),at(e,t+1.43,8.49*side),at(e,t-1.43,8.49*side)])
    g.fillStyle='#928479';g.fill()
   }
-  g.fillStyle='#7a963e';g.beginPath();g.arc(-57,85.3,9,0,T);g.fill()
+  for(const [x,z,,radius] of squares){
+   g.fillStyle='#79944c';g.beginPath();g.arc(x,z,radius,0,T);g.fill()
+  }
   // Alpha is an ambient occlusion channel, independent of the moving camera.
   g.globalCompositeOperation='destination-out'
   g.beginPath()
@@ -162,9 +164,11 @@ function streetGeometry(art){
   quad(p(a,high,r),p(b,high,r),p(b,low,r),p(a,low,r),white,5,id,-1)
  }
  const axis=(u,b,dx=1,dz=0)=>(s,y,r)=>[u+dx*s+dz*r,y,b+dz*s-dx*r]
- for(let {u,b,l,d,len,height,k,style,awning,index,label:name} of walls){
+ for(let {u,b,l,d,len,height,k,style,awning,index,bottom,label:name} of walls){
+  // Leave space for the colonnade on the curved southern facade.
+  if(name==='מגדל משה אביב'&&index>=1&&index<=5)height=227
   const p=axis(u,b,(l-u)/len,(d-b)/len)
-  const mid=len/2,base=min(4.2,height*.72),floors=max(1,round((height-base)/3.54))
+  const mid=len/2,base=bottom||min(4.2,height*.72),floors=max(1,round((height-base)/3.54))
   const glass=['azure','mirror','silver','grid','sapphire'].includes(style)
   const material=style==='sapphire'&&index<5?'stone':style
   const variant=(index+k)%2,finish=finishes[material][variant]
@@ -172,6 +176,14 @@ function streetGeometry(art){
   const stone=['#f1e4d3','#fffcf5','#eaeaea','#e2d4c2','#fff7ed'][k%5]
   group((u+l)/2,(b+d)/2,height>34?630:268)
   quad(p(0,height,0),p(len,height,0),p(len,base,0),p(0,base,0),glass?white:stone,glass?3:2,finish,cols/(glass?10:5),floors/(glass?10:5))
+  if(bottom){
+   const rounded=name==='בית גיבור ספורט'
+   const spacing=rounded?3.65:7.1
+   for(let y=bottom;y<height-.6;y+=spacing)
+    quad(p(0,y+.54,.12),p(len,y+.54,.12),p(len,y,.12),p(0,y,.12),rounded?'#d9e0e4':'#47708a')
+   prism(p,0,len,height-.48,height+.28,-.22,rounded?.42:1.15,'#c5d3d6')
+   continue
+  }
   quad(p(0,base,0),p(len,base,0),p(len,0,0),p(0,0,0),white,2,finishes[glass?'lobby':'shop'][variant],max(1,round(len/3.8))/3,1)
   if(len<1.5)continue
   // Skip detail on interior elevations well away from the playable streets.
@@ -239,6 +251,35 @@ function streetGeometry(art){
     }
    }else prism(p,t+.32,t+span,2.93,3.09,0,1.37,steel)
   }
+ }
+ // Recessed circular crown above the rounded end of Moshe Aviv Tower.
+ group(70,298,630)
+ for(let i=0;i<18;i++){
+  const angle=(i+.5)*T/36,x=70+14.6*cos(angle),z=298+14.6*sin(angle)
+  const p=axis(x,z,-sin(angle),cos(angle))
+  prism(p,-1.28,1.28,234.5,235.5,-.9,.85,'#e0e2db')
+  prism(p,-1.28,1.28,227,234.5,-.95,-.7,'#334654')
+  prism(p,-.31,.31,227,234.5,-.72,.45,'#e5e4da')
+ }
+ for(const [u,b,letter] of stationEntrances){
+  group(u,b,168)
+  const p=axis(u,b)
+  prism(p,-6,6,3.51,3.8,-2,2,'#fff9e9')
+  prism(p,-5.8,5.8,.01,.15,-1.8,1.8,'#253442')
+  for(const side of [-1,1]){
+   const r=side*1.8
+   const end=axis(u+side*6,b,0,1)
+   const stationSign=label('אבא הלל · '+letter,'#174968',white,'ABBA HILLEL  /  '+letter)
+   for(const t of [-1.95,1.7])prism(end,t,t+.25,0,3.5,-.09,.09,"#b3c1c4")
+   board(end,-2*side,2*side,2.6,3.5,.02*side,stationSign)
+   prism(end,-2,2,3.48,3.57,-.04,.04,'#cc3547')
+   for(const x of [-5,0,5])prism(p,x-.12,x+.12,0,3.6,r-.1,r+.1,'#dbe1de')
+   prism(p,-5.8,5.8,.15,1.12,r-.06,r+.06,'#60828a')
+   prism(p,-5.8,5.8,1.12,1.2,r-.09,r+.09,'#c7d6d9')
+   prism(p,-6,6,3.45,3.54,r-.2,r+.2,'#cc3547')
+   board(p,-2.55*side,2.55*side,2.47,3.45,side*1.96,stationSign)
+  }
+  for(let i=0;i<10;i++)prism(p,-4+i*.4,-3.6+i*.4,.15,1.05-i*.09,-1.6,1.6,'#9caeb1')
  }
  function road(e,t,y,r){const [x,z]=at(e,t,r);return [x,y,z]}
  function stripe(e,start,end,left,right,col,y=.018){
@@ -336,7 +377,7 @@ function streetGeometry(art){
  }
  const planting=[...props.map(([x,z])=>[x,z]),[-54,85],[-59,87],[-58,82]]
  for(let [u,b] of planting){
-  let tall=random()<.15,h=tall?7.9+random()*3.2:5.1+random()*3.55
+  let tall=hypot(u+214,b-235)<3||random()<.15,h=tall?7.9+random()*3.2:5.1+random()*3.55
   let width=h*(tall?.68:.78),img=tall?palm:leaf[floor(random()*leaf.length)]
   group(u,b,169)
   for(let j=0;j<2;j++){

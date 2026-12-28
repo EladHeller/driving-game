@@ -21,7 +21,7 @@ The renderer reduces resolution during slow frames and switches to Canvas 2D if 
 - `dist/renderer.js` manages WebGL resources, camera views, vehicles and navigation decals.
 - `node tests/drive.cjs` checks the geometry buffers and automatic quality selection alongside the driving tests.
 
-The streetscape uses original procedural artwork. In `dist/architecture.js`, twelve HaYetsira frontages and eight landmarks have individual profiles. Street-level imagery was used for visual comparison only. Heights, shop signs, window layouts, landscaping and parking are illustrative. When refreshing the district extract, check the footprint anchors against the new geometry and run the driving tests.
+The streetscape uses original procedural artwork. In `dist/architecture.js`, twelve HaYetsira frontages and selected landmarks have individual profiles. Street-level imagery was used for visual comparison only. Heights, shop signs, window layouts, landscaping and parking are illustrative. When refreshing the district extract, check the footprint anchors against the new geometry and run the driving tests.
 
 ## Run locally
 
@@ -52,6 +52,14 @@ Steering uses a bicycle model with speed-dependent steering limits. Throttle and
 The starting position is on Bialik Street near Menahem Begin Road. Press **M** to explore a north-up map. Drag to pan and use the wheel or + / − to zoom. Light roads are playable. Muted roads and rail lines provide context. The corner map rotates with the car. The navigation route follows the directed street graph to a stopping zone near Moshe Aviv Tower, Beit Avgad or Diamond Tower.
 
 The graph uses a local metre projection around 34.803° E, 32.086° N. It keeps a connected set of streets and junctions, including one-way tags, roundabouts and supported turn restrictions through individual nodes. It omits service roads, disconnected roads, tunnels and private access. Building outlines come from the extract. Missing heights, carriageway widths, trees, signal timings, facades and traffic behavior are approximations for gameplay. This is not a navigation aid.
+
+### Map and skyline references
+
+The dashboard and full map use the same even-odd curb polygons as the street scene. Zoom towards the pointer for lane markings, crossings, named buildings, roundabouts and the three Abba Hillel entrances. The map is cached locally. No external map tiles or photos are loaded.
+
+- [NTA station diagram](https://www.nta.co.il/en/light-rail/red-line/abba-hillel/) and [OSM station point](https://www.openstreetmap.org/node/11133775519). Entrance locations are schematic, with clearance checked against the playable roads.
+- [Gibor Sport architect](https://milosarc.com/?portfolio=gibor-sport) and [planning document](https://apps.land.gov.il/IturTabotData/takanonim/telmer/5050776.pdf) for the rounded tower and lower northern section. The 150 m planning height is a visual approximation.
+- [Rogovin Tidhar](https://www.skyscrapercenter.com/building/rogobin-tidhar-tower/13651) and [Leonardo City Tower](https://www.skyscrapercenter.com/building/leonardo-city-tower/2685) for skyline heights. The upper floors, facades and roof details are original approximations.
 
 ### Data and regeneration
 

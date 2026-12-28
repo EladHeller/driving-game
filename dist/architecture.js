@@ -1,6 +1,10 @@
 // Local art direction keyed by footprint, in the district's metre coordinates.
 // Heights are visual estimates. The underlying map stays unchanged.
 const landmarks={
+ 'לאונרדו סיטי טאוור':['silver',171], 'מגדל ONE':['mirror',158],
+ 'מגדל אייקון':['azure',117], 'מגדל אקסצ\'יינג\' משרדים':['grid',198],
+ 'מגדל אקסצ\'יינג\' מגורים':['silver',206],
+ 'בית גיבור ספורט':['grid',29], 'מגדל רוגובין תדהר':['mirror',26],
  'מגדל ספיר':['azure',170], 'מגדל משה אביב':['silver',235],
  'מגדל יהלום':['grid',115], 'בית שאפ':['sapphire',70],
  'בית סילבר':['ribbon',62], 'בית אבגד':['stone',58],
@@ -117,3 +121,17 @@ function facadeTexture(style,cols,rows,k){
  textures.set(id,img)
  return img
 }
+
+// Approximate above-podium volumes inside the OSM ground footprints.
+// Local x,z in metres. The northern and southern towers face opposite ways.
+const towerProfiles={
+ 'בית גיבור ספורט':{top:150,style:'silver',outline:[
+  [-323,74],[-311,40],[-280,51],[-293,89],[-298,96],[-305,99],[-313,96],[-318,89],[-318,77]]},
+ 'מגדל רוגובין תדהר':{top:141,style:'azure',outline:[
+  [-286,-31],[-274,-60],[-269,-65],[-261,-67],[-253,-66],[-245,-61],[-241,-54],[-241,-47],[-253,-18]]}
+}
+// Schematic positions on the three sides of the junction shown by NTA.
+// The underground station itself is centred near 32.08291, 34.80303.
+const stationEntrances=[[56,319,'A'],[-18,350,'B'],[-29,320,'C']]
+const squares=[[-57,85.3,'כיכר אצ״י',8.6],[-213.9,235.1,'כיכר שנטי',3.3],
+ [-86.7,-162.5,'כיכר גדליהו רכטר',7],[216,219.2,'כיכר הגבורה',6.8]]

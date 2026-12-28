@@ -6,6 +6,24 @@ vm.runInNewContext(['fleet','district','roads','architecture','district-art','tr
 assert.equal(new Set(district.blocks.map(b=>architecture(...b).site).filter(Boolean)).size,12)
 assert(walls.every(w=>Number.isFinite(w.height)&&w.height>0&&w.style))
 assert(bays.length>40)
+for(const [name,profile] of Object.entries(towerProfiles)){
+ const podium=buildings.find(b=>b.label===name)
+ const upper=walls.filter(w=>w.label===name&&w.bottom)
+ assert.equal(upper.length,profile.outline.length)
+ assert(upper.every(w=>w.height===profile.top&&w.bottom===podium.height))
+}
+for(const [u,b,,r] of squares)assert(sidewalk(u,b,r))
+for(const [u,b] of stationEntrances){
+ for(let offset=-6;offset<=6;offset++)assert(sidewalk(u+offset,b,2.1))
+ for(const obj of [...lights,...signals,...furniture,...bollards])
+  assert(abs(obj.x-u)>6||abs(obj.z-b)>2)
+}
+assert(titles.every(name=>mapPlaces.some(p=>p[2]===name)))
+large=true;draw()
+const anchored=centerX+100/mapScale
+zoomBy(2,100,0)
+assert(abs(centerX+100/mapScale-anchored)<.001)
+zoomBy(.5);large=false
 assert.equal(loc.e.name,'ביאליק')
 assert.equal(phase(edges[5]),0)
 assert.equal(phase(edges[221]),2)

@@ -83,13 +83,18 @@ function sign(name){
  }))
  return signs.get(name)
 }
-for(let [ring,height,label,k] of district.blocks){
- const design=architecture(ring,height,label,k)
+const buildings=district.blocks.map(block=>({ring:block[0],...architecture(...block)}))
+function addWalls(ring,design,bottom=0){
  for(let i=0;i<ring.length;i++){
   let [u,b]=ring[i],[l,d]=ring[(i+1)%ring.length],len=hypot(l-u,d-b)
   if(len<.15)continue
-  walls.push({u,b,l,d,len,index:i,...design})
+  walls.push({u,b,l,d,len,index:i,bottom,...design})
  }
+}
+for(const {ring,...design} of buildings){
+ addWalls(ring,design)
+ const profile=towerProfiles[design.label]
+ if(profile)addWalls(profile.outline,{...design,height:profile.top,style:profile.style},design.height)
 }
 for(let ring of district.curbs)for(let i=0;i<ring.length;i++){
  let [u,b]=ring[i],[l,d]=ring[(i+1)%ring.length],len=hypot(l-u,d-b)
@@ -260,7 +265,7 @@ function sidewalk(u,b,radius){
 const signals=[],lights=[],bollards=[],furniture=[]
 function makeStreets(){
  function space(u,b,r){
-  return sidewalk(u,b,r)&&!props.some(([x,z])=>(x-u)**2+(z-b)**2<(r+.38)**2)
+  return !stationEntrances.some(([x,z])=>abs(x-u)<6+r&&abs(z-b)<2+r)&&sidewalk(u,b,r)&&!props.some(([x,z])=>(x-u)**2+(z-b)**2<(r+.38)**2)
    &&!signals.some(s=>(s.x-u)**2+(s.z-b)**2<(r+.36)**2)
  }
  for(const e of edges){
@@ -323,15 +328,34 @@ function courts(){
  c.fillStyle='#11264044';c.fill()
 }
 function square(){
- const u=-57,b=85.3
+ for(const [cx,cz,,radius] of squares){
+  if(hypot(X-cx,Z-cz)<135)face(Array.from({length:32},(_,i)=>[cx+radius*cos(i*T/32),.04,cz+radius*sin(i*T/32)]),'#79944c')
+ }
+ const [u,b]=squares[0]
  if(hypot(X-u,Z-b)>240)return
  const disc=(r,h,s)=>face(Array.from({length:36},(_,i)=>[u+r*cos(i*T/36),h,b+r*sin(i*T/36)]),s)
- disc(9.4,.04,'#afa99a');disc(9,.1,'#829853');disc(5,.13,'#56733a')
+ disc(8.6,.1,'#829853');disc(5,.13,'#56733a')
  for(let i=0;i<3;i++){
   const x=u+cos(i*T/3)*3,z=b+sin(i*T/3)*3
   add(x,z,4,()=>{
    const [p,q,d]=proj(x,0,z)
    if(d>1)c.drawImage(trees[i],p-3*F/d,q-7.8*F/d,6*F/d,7.8*F/d)
+  })
+ }
+}
+function stationView(){
+ for(const [u,b,letter] of stationEntrances){
+  if(hypot(u-X,b-Z)>135)continue
+  add(u,b,6,()=>{
+   const side=Z>b?1:-1,z=b+side*2
+   face([[u-6,3.6,b-2],[u+6,3.6,b-2],[u+6,3.6,b+2],[u-6,3.6,b+2]],'#eef0e9')
+   for(const x of [u-5,u,u+5])face([[x,0,z],[x+.22,0,z],[x+.22,3.6,z],[x,3.6,z]],'#bbcbd0')
+   face([[u-6,0,z],[u+6,0,z],[u+6,1.2,z],[u-6,1.2,z]],'#65848d')
+   const end=u+(X>u?6:-6),board=sign('אבא הלל · '+letter)
+   wall(u-3,z,u+3,z,2.65,3.75,board)
+   for(const t of [b-2,b+1.75])face([[end,0,t],[end,0,t+.25],[end,3.65,t+.25],[end,3.65,t]],"#b3c1c4")
+   wall(end,b-2,end,b+2,2.77,3.65,board)
+   face([[end,3.65,b-2],[end,3.65,b+2],[end,3.82,b+2],[end,3.82,b-2]],'#cf3846')
   })
  }
 }
@@ -365,20 +389,20 @@ function facades(){
  }
  visible.sort((a,b)=>a.dist-b.dist)
  for(let {w,dist,left,right,az,bz} of visible){
-  const {u,b,l,d,len,height,k,label,style,awning,index}=w
+  const {u,b,l,d,len,height,k,label,style,awning,index,bottom}=w
   let top=(height-eye)/min(az,bz),low=(height-eye)/max(az,bz),hidden=true
   for(let j=floor(left);j<right;j++)if(skyline[j]<top){hidden=false;break}
   if(hidden&&dist>30)continue
   for(let j=Math.ceil(left);j+1<=right;j++)skyline[j]=max(skyline[j],low)
   const nx=(d-b)/len,nz=(u-l)/len
   add((u+l)/2,(b+d)/2,len/2,()=>{
-   const dark=nx>.25||nz>.65,base=min(4.2,height*.72)
+   const dark=nx>.25||nz>.65,base=bottom||min(4.2,height*.72)
    const glass=['azure','mirror','silver','grid','sapphire'].includes(style)
    const rows=max(1,round((height-base)/3.63)),cols=clamp(round(len/(glass?1.55:2.8)),1,40)
    const material=style==='sapphire'&&index<5?'stone':style
    const img=facadeTexture(material,dist>105?min(24,2*round(cols/2)):cols,rows,style==='sapphire'?(index===18?0:1):k%3)
    wall(u,b,l,d,base,height,img,dark)
-   if(dist<105){
+   if(!bottom&&dist<105){
     wall(u,b,l,d,0,base,facadeTexture(awning||k%2?'shop':'lobby',clamp(round(len/4),1,14),1,k%4),dark)
     if(label&&len>9){
      const s=min(.4,4/len)
@@ -402,7 +426,7 @@ function facades(){
      }
     }
    }else face([[u,0,b],[l,0,d],[l,base,d],[u,base,b]],'#576572')
-   if(dist>95)face([[u,0,b],[l,0,d],[l,height,d],[u,height,b]],'rgba(208,222,235,'+min(.66,(dist-95)/730)+')')
+   if(dist>95)face([[u,bottom,b],[l,bottom,d],[l,height,d],[u,height,b]],'rgba(208,222,235,'+min(.66,(dist-95)/730)+')')
   },dist+2)
  }
 }
@@ -431,7 +455,7 @@ function cameraPose(){
 }
 function world(){
  rect(0,0,W,Y+3,grad(0,Y,'#67b3e3','#c1e0ee','#ffefd8'))
- queue=[];pavement();courts();roadside();square();guides();facades()
+ queue=[];pavement();courts();roadside();stationView();square();guides();facades()
  for(let {e,t,x:u,z:b} of lights){
   if(hypot(X-u,Z-b)>88)continue
   add(u,b,4,()=>{
@@ -594,28 +618,109 @@ function cockpit(){
   txt(speed,W*.5-20,y,23);txt('km/h',W*.5+10,y+2,10,'#b9ced6');txt(gear>0?'D':'R',W*.5+31,y,14,'#6cffd2')
  }
 }
-let zoom=1,centerX=-70,centerZ=-46,mapScale=1
+let zoom=1,centerX=-70,centerZ=-20,mapScale=1
 const baseMap=asset(2400,2400,g=>{
  g.scale(2,2);g.translate(660,640)
  g.fillStyle='#142736';g.fillRect(-660,-640,1200,1200)
  function shape(ring,col){g.beginPath();for(let pt of ring)g.lineTo(...pt);g.closePath();g.fillStyle=col;g.fill()}
  for(let [p,water] of district.parks)shape(p,water?'#1e6387':'#235047')
- for(let [p,h] of district.blocks)shape(p,h>48?'#375164':'#253e50')
  g.lineCap='round';g.lineJoin='round'
  for(let [kind,pts] of district.backdrop){
   g.strokeStyle=kind==='rail'?'#64717d':kind==='motorway'?'#3b5264':'#2b4253'
   g.lineWidth=kind==='rail'?1.4:kind==='motorway'?11:5
   g.beginPath();for(let p of pts)g.lineTo(...p);g.stroke()
  }
- for(let border of [true,false])for(let e of physical){
-  g.strokeStyle=border?'#0c1d2c':e.lanes>=3?'#678298':'#50687c';g.lineWidth=2*e.r+(border?3:0)
+ // Draw the same polygon as the driving surface, including median openings.
+ // Cache the expensive details once for both the dashboard and full map.
+ for(const {ring,height,label} of buildings){
+  const tower=towerProfiles[label]
+  g.save();g.translate(1.5,2.5);shape(ring,'#0c1f2b');g.restore()
+  shape(ring,height>80?'#456479':height>30?'#344f61':'#294354')
+  g.strokeStyle='#537183';g.lineWidth=.46;g.stroke()
+  if(tower)shape(tower.outline,'#456479')
+ }
+ for(const [x,z,,radius] of squares){
+  g.fillStyle='#377562';g.beginPath();g.arc(x,z,radius,0,T);g.fill()
+ }
+ for(const [x,z] of props){
+  g.fillStyle='#386756';g.beginPath();g.arc(x,z,1.65,0,T);g.fill()
+ }
+ g.beginPath()
+ for(const ring of district.curbs){
+  g.moveTo(...ring[0]);for(const p of ring)g.lineTo(...p);g.closePath()
+ }
+ g.lineWidth=2.4;g.strokeStyle='#0c1d2c';g.stroke()
+ g.fillStyle='#58768b';g.fill('evenodd')
+ g.save();g.clip('evenodd')
+ for(const e of physical)if(e.lanes>=3){
+  g.strokeStyle='#708ea1';g.lineWidth=2*e.r
   g.beginPath();g.moveTo(e.x,e.z);g.lineTo(e.u,e.b);g.stroke()
+ }
+ g.setLineDash([2.7,3.3]);g.lineWidth=.42;g.strokeStyle='#c1d5df88'
+ for(const e of physical)for(let i=1;i<e.lanes;i++){
+  const offset=e.r*(2*i/e.lanes-1)
+  g.beginPath();g.moveTo(...at(e,0,offset));g.lineTo(...at(e,e.len,offset));g.stroke()
+ }
+ g.setLineDash([])
+ for(const e of fixtures){
+  g.strokeStyle='#dbe7eea8';g.lineWidth=.52;g.beginPath()
+  for(let t=-e.r+.32;t<e.r-.45;t+=.91){
+   g.moveTo(...at(e,e.len-1.36,t));g.lineTo(...at(e,e.len+1.36,t))
+  }
+  g.stroke()
  }
  for(let e of physical)if(e.one&&e.len>16){
   g.save();g.translate(...at(e,e.len*.5));g.rotate(e.angle)
   g.beginPath();g.moveTo(-2,2);g.lineTo(0,-1.6);g.lineTo(2,2);g.strokeStyle='#b7cfdd';g.lineWidth=1.15;g.stroke();g.restore()
  }
+ g.restore()
 })
+// Derive names and anchors from the same footprints as the street scene.
+const mapPlaces=[[3,343,'רכבת קלה · אבא הלל',1,'#ff9a94'],[-424,152,'סבידור מרכז',1,'#84d9fc'],
+ [-380,35,'נתיבי איילון',1.4,'#aec9df'],...squares.map(([u,b,name])=>[u,b,name,1.55,'#92dfb6'])]
+for(const {ring,label,height} of buildings){
+ if(!label||label.startsWith('כניסה צפונית')||label==='מכללת שנקר'&&ring[0][1]>0)continue
+ const [u,b]=[0,1].map(i=>ring.reduce((sum,p)=>sum+p[i],0)/ring.length)
+ const level=titles.includes(label)||label==='מגדל ספיר'||label==='מכללת שנקר'?1:
+  towerProfiles[label]||height>=100?1.4:2.25
+ mapPlaces.push([u,b,label,level,'#ffd69e'])
+}
+mapPlaces.sort((p,q)=>p[3]-q[3])
+const placesByMission=[null,...titles].map(target=>mapPlaces.slice().sort((a,b)=>Number(b[2]===target)-Number(a[2]===target)))
+function mapAnnotations(w,r,scale,used){
+ const sx=u=>w/2+(u-centerX)*scale,sy=b=>r/2+(b-centerZ)*scale
+ function reserve(x,y,hw,hh){
+  if(x-hw<3||x+hw>w-3||y-hh<35||y+hh>r-32)return false
+  if(used.some(([u,b,l,d])=>abs(x-u)<hw+l&&abs(y-b)<hh+d))return false
+  used.push([x,y,hw,hh]);return true
+ }
+ c.save();c.translate(centerX,centerZ);c.scale(1/scale,1/scale);c.translate(-w/2,-r/2)
+ used.push([sx(x),sy(z),16,16])
+ if(mode>=0)used.push([sx(goal[0]),sy(goal[1]),11,11])
+ if(zoom>2)for(const [u,b,letter] of stationEntrances){
+  const px=sx(u),py=sy(b)
+  if(!reserve(px,py,10,10))continue
+  rect(px-9,py-9,18,18,'#c63647',5);txt(letter,px,py,12)
+ }
+ const target=titles[mode]
+ for(const [u,b,name,level,tint] of placesByMission[mode+1]){
+  if(zoom<level&&name!==target)continue
+  const px=sx(u),py=sy(b),active=name===target,color=active?'#62ffd1':tint
+  if(px<4||px>w-4||py<38||py>r-36)continue
+  c.font='bold 13px Arial'
+  const half=c.measureText(name).width/2+7
+  const cx=clamp(px,half+6,w-half-6)
+  for(const offset of [-18,18,-34,34]){
+   const cy=py+offset
+   if(!reserve(cx,cy,half+3,13))continue
+   line([[px,py],[cx,cy]],color,1.4)
+   circle(px,py,3.3,color)
+   rect(cx-half,cy-10,half*2,20,'#0c1d2bf5',5);txt(name,cx,cy,13,color)
+   break
+  }
+ }
+ c.restore()
+}
 const labels=[]
 for(let e of physical.slice().sort((a,b)=>b.len-a.len)){
  if(!e.name||e.len<9||e.name.startsWith('כיכר'))continue
@@ -640,7 +745,7 @@ function hud(){
   rect(P-3,Q-3,w+6,r+6,'#0b1015',19)
  }
  c.save();c.translate(P,Q);rect(0,0,w,r,'#172633',17);c.clip()
- let scale=large?min(w/925,(r-78)/842)*zoom:w/216
+ let scale=large?min(w/925,(r-78)/930)*zoom:w/216
  mapScale=scale
  c.save()
  if(large){c.beginPath();c.rect(0,34,w,r-65);c.clip()}
@@ -649,26 +754,13 @@ function hud(){
  c.drawImage(baseMap,-660,-640,1200,1200)
  if(!free){c.lineCap='round';c.lineJoin='round';line(path,'#073736',8/scale);line(path,'#5df9cb',4.8/scale)}
  let used=[]
- if(large){
-  const places=[[-420,200,'סבידור מרכז'],[-124,107,'מגדל ספיר'],[-71,229,'מגדל יהלום'],[-46,293,'בית אבגד'],[70,282,'מגדל משה אביב'],[-10,-444,'שנקר'],[-274,-34,'מגדל רוגובין'],[-382,34,'נתיבי איילון']]
-  for(let [u,b,name] of places){
-   if(zoom<1.35&&['בית אבגד','מגדל רוגובין'].includes(name)&&name!==titles[mode])continue
-   let px=w/2+(u-centerX)*scale,py=r/2+(b-centerZ)*scale
-   if(px<40||px>w-40||py<63||py>r-49)continue
-   c.save();c.translate(u,b);c.scale(1/scale,1/scale)
-   let active=name===titles[mode],color=active?'#62ffd1':'#f3d59f'
-   circle(0,0,3.8,color);c.font='bold 13px Arial'
-   let tw=c.measureText(name).width+14
-   rect(-tw/2,-27,tw,20,'#102331ee',5);txt(name,0,-17,13,color)
-   c.restore();used.push([px,py-15])
-  }
- }
+ if(large)mapAnnotations(w,r,scale,used)
  for(let [u,b,name,ang] of labels){
   if(!large&&(w<148||hypot(x-u,z-b)>98))continue
   let px=large?w/2+(u-centerX)*scale:w/2+((u-x)*cos(a)+(b-z)*sin(a))*scale
   let py=large?r/2+(b-centerZ)*scale:r*.59+((b-z)*cos(a)-(u-x)*sin(a))*scale
-  if(px<26||px>w-26||py<(large?56:17)||py>r-43||hypot(x-u,z-b)*scale<30||used.some(([l,d])=>abs(px-l)<(large?68:80)&&abs(py-d)<(large?38:54)))continue
-  used.push([px,py]);c.save();c.translate(u,b);let t=wrap(ang-(large?0:a));c.rotate(ang+(abs(t)>PI/2?PI:0));c.scale(1/scale,1/scale)
+  if(px<26||px>w-26||py<(large?56:17)||py>r-43||hypot(x-u,z-b)*scale<30||used.some(([l,d,hw,hh])=>abs(px-l)<hw+(large?36:40)&&abs(py-d)<hh+(large?21:27)))continue
+  used.push([px,py,40,23]);c.save();c.translate(u,b);let t=wrap(ang-(large?0:a));c.rotate(ang+(abs(t)>PI/2?PI:0));c.scale(1/scale,1/scale)
   c.font='bold '+(large?14:12)+'px Arial';c.textAlign='center';c.textBaseline='middle';c.lineWidth=3;c.strokeStyle='#102331';c.strokeText(name,0,-10);c.fillStyle='#ebf5fb';c.fillText(name,0,-10);c.restore()
  }
  if(!free){circle(...goal,10/scale,'white');circle(...goal,7/scale,'#00ad80')}
@@ -678,7 +770,7 @@ function hud(){
  rect(0,r-(compact?20:31),w,compact?20:31,'#0c1824ed')
  txt(free?'רמת גן':(compact?'':titles[mode]+'  ·  ')+round(dist)+' מ׳',w*.5,r-(compact?10:15),compact?11:min(15,w/13))
  if(large){rect(0,0,w,34,'#0c1824ec');txt('מתחם הבורסה  ·  רמת גן',w/2,17,17);txt('↑ N',25,17,14,'#65f4cb')
- if(w>510)txt('רחובות לנהיגה בכחול בהיר',w-99,17,13,'#bdd7e7')
+ if(w>550)txt('רחובות לנהיגה בכחול בהיר',w-99,17,13,'#bdd7e7')
  if(w>450){let m=scale>2?25:100;line([[18,r-12],[18+m*scale,r-12]],'#fff',2);txt(m+' מ׳',18+m*scale/2,r-22,11)}}
  c.restore()
 }
@@ -694,7 +786,7 @@ function rear(){
  rect(-width/2,0,width,height,'#5e666b')
  rect(-width/2,0,width,height,'#acaea8')
  for(let e of physical)if(near(e,62))plane([at(e,-.6,-e.r),at(e,e.len+.6,-e.r),at(e,e.len+.6,e.r),at(e,-.6,e.r)].map(([x,z])=>[x,0,z]),'#515962')
- for(let {u,b,l,d,height} of walls)if(hypot(X-u,Z-b)<68&&points(u,b)[1]>1&&points(l,d)[1]>1)plane([[u,0,b],[l,0,d],[l,height,d],[u,height,b]],'#536677')
+ for(let {u,b,l,d,height,bottom} of walls)if(!bottom&&hypot(X-u,Z-b)<68&&points(u,b)[1]>1&&points(l,d)[1]>1)plane([[u,0,b],[l,0,d],[l,height,d],[u,height,b]],'#536677')
  for(let o of cars){let [l,d]=points(o.x,o.z);if(d<2||d>65||abs(l)>d||min(abs(o.x-x),abs(o.z-z))>7)continue
  c.save();c.translate(width/2,0);c.scale(-1,1);projectCar(c,meshes[o.type],-l,d,o.a-angle,sf,width/2,0,1.4,o.brake,160,width,false,indicator(o));c.restore()}
  c.restore()
@@ -863,24 +955,29 @@ $('reset').onclick=()=>restart(mode)
 $('free').onclick=()=>restart(mode<0?0:-1)
 $('menu').oncancel=e=>{e.preventDefault();if(paused)$('go').click()}
 $('pause').onclick=()=>{if(large)$('map').click();menu('הפסקה','הגע ליעד המסומן ועצור בשטח הירוק בלי להתנגש במכוניות.<br><br>חצים או WASD לנהיגה ולבלימה<br>R להחלפת כיוון בעמידה · רווח לבלם יד<br>H לצפירה · Q ו־E למבט לצדדים · M למפה מלאה<br>אפשר לגרור ולהגדיל את המפה. הרחובות הבהירים פתוחים לנהיגה.<br>Esc להשהיה או להמשך',0)}
-$('map').onclick=()=>{large=!large;zoom=1;centerX=-70;centerZ=-46
+$('map').onclick=()=>{large=!large;zoom=1;centerX=-70;centerZ=-20
  document.body.classList.toggle('explore',large);keys={};running=started&&!large;syncSong();volume();$('tip').style.visibility=large?'hidden':'';draw()}
-function zoomBy(factor){
- zoom=clamp(zoom*factor,1,4)
- if(zoom===1){centerX=-70;centerZ=-46}
+function zoomBy(factor,offsetX=0,offsetZ=0){
+ const old=zoom
+ zoom=clamp(zoom*factor,1,5)
+ // Preserve the map point under the wheel cursor, including on Retina.
+ const delta=(1-old/zoom)/mapScale
+ centerX=clamp(centerX+offsetX*delta,-460,360)
+ centerZ=clamp(centerZ+offsetZ*delta,-440,410)
+ if(zoom===1){centerX=-70;centerZ=-20}
  hud()
 }
 $('plus').onclick=()=>zoomBy(1.35)
 $('minus').onclick=()=>zoomBy(1/1.35)
 $('closeMap').onclick=()=>$('map').click()
-canvas.onwheel=e=>{if(large){e.preventDefault();zoomBy(e.deltaY<0?1.2:1/1.2)}}
+canvas.onwheel=e=>{if(large){e.preventDefault();zoomBy(e.deltaY<0?1.2:1/1.2,W*(e.clientX/innerWidth-.5),H*(e.clientY/innerHeight-.5))}}
 let drag=null
 canvas.onpointerdown=e=>{if(large){drag=[e.clientX,e.clientY,centerX,centerZ];canvas.setPointerCapture(e.pointerId)}}
 canvas.onpointermove=e=>{
  if(!large||!drag)return
  let k=W/innerWidth/mapScale
- centerX=clamp(drag[2]-(e.clientX-drag[0])*k,-460,300)
- centerZ=clamp(drag[3]-(e.clientY-drag[1])*k,-440,350)
+ centerX=clamp(drag[2]-(e.clientX-drag[0])*k,-460,360)
+ centerZ=clamp(drag[3]-(e.clientY-drag[1])*k,-440,410)
  hud()
 }
 canvas.onlostpointercapture=()=>drag=null
