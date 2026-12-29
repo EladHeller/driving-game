@@ -1068,16 +1068,14 @@ function adaptResolution(ms){
  if(!streetView||lightMode||ms<5||ms>230)return
  frameAverage+=.1*(ms-frameAverage)
  samples++
- // Software WebGL can be much slower than the 2D renderer. Try a smaller
- // framebuffer first, then switch if the second sample is still unplayable.
+ // Keep one renderer for the whole drive, including slow frames.
  if(samples>=12&&frameAverage>85){
-  if(renderScale<=.625)lightMode=true
-  else renderScale=.625
+  renderScale=renderScale<=.625?.5:.625
   frameAverage=18;samples=0;return
  }
  if(samples<45)return
  samples=0
- if(frameAverage>28)renderScale=max(.625,renderScale-.125)
+ if(frameAverage>28)renderScale=max(.5,renderScale-.125)
  else if(frameAverage<18)renderScale=min(1,renderScale+.125)
 }
 const cityCanvas=$('city')
@@ -1085,21 +1083,26 @@ function initGraphics(){
  if(typeof createStreetView!=='function')return
  try{streetView=createStreetView(cityCanvas)}catch(err){console.warn('WebGL unavailable',err);streetView=null}
 }
-if(typeof Image!=='undefined'){
+let graphicsReady=typeof Image==='undefined'
+let graphicsLoad=Promise.resolve()
+if(!graphicsReady){
  const load=async name=>{
   const img=new Image()
   img.src='textures/'+name+'.webp'
   await img.decode()
   prepareSheet(name,img)
  }
- Promise.allSettled(['facades','entrances','canopies'].map(load)).then(()=>{
+ graphicsLoad=Promise.allSettled(['facades','entrances','canopies'].map(load)).then(()=>{
   initGraphics()
+  graphicsReady=true
+  graphicsStatus()
   if(!running)draw()
  })
 }
-cityCanvas.addEventListener('webglcontextlost',event=>{event.preventDefault();streetView=null;draw()})
+cityCanvas.addEventListener('webglcontextlost',event=>{event.preventDefault();lightMode=true;streetView=null;draw()})
 cityCanvas.addEventListener('webglcontextrestored',()=>{initGraphics();draw()})
 function draw(){
+ if(!graphicsReady)return
  nav=network.route(loc,missions[max(0,mode)])
  cameraPose()
  if(large){hud();return}
@@ -1220,12 +1223,23 @@ function volume(){
 }
 $('sound').onclick=()=>{mute=!mute;updateSoundUI();if(!mute)engine();volume()}
 $('music').onclick=()=>{silent=!silent;updateSoundUI();syncSong()}
-function begin(){if($('menu').open||large||showroom.open||!meshes.some(Boolean))return;engine();running=started=true;syncSong();$('tip').style.display='none'}
+function begin(){if(!graphicsReady||$('menu').open||large||showroom.open||!meshes.some(Boolean))return;engine();running=started=true;syncSong();$('tip').style.display='none'}
+function graphicsStatus(){
+ $('graphics').hidden=!streetView||!paused
+ $('graphics').textContent=lightMode?'מעבר לתלת־ממד':'מעבר לתצוגה קלה'
+ $('build').textContent='v3 · '+(!graphicsReady?'…':streetView&&!lightMode?'WebGL':'Canvas')
+}
+$('graphics').onclick=()=>{
+ if(!streetView||!paused)return
+ lightMode=!lightMode
+ graphicsStatus();draw()
+}
 function menu(title,message,kind){
  running=false;keys={};volume();paused=kind===0;won=kind===1
  $('heading').textContent=title;$('msg').innerHTML=message
  $('go').textContent=paused?'המשך':won?'המשימה הבאה':'נסה שוב'
  $('reset').hidden=!paused;$('free').textContent=mode<0?'חזרה למשימות':'נהיגה חופשית'
+ graphicsStatus()
  $('menu').showModal()
 }
 function restart(n){
@@ -1405,7 +1419,7 @@ traffic();onresize=resize;resize()
 const openingTip=$('tip').innerHTML
 $('tip').textContent='טוען את הרכבים…'
 Promise.allSettled(specs.map(async(_,i)=>{
- await loadMesh(i)
+ await Promise.all([loadMesh(i),graphicsLoad])
  if(!$('loading').hidden){
   if(!started)$('tip').innerHTML=openingTip
   $('loading').hidden=true

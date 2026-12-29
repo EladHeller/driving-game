@@ -1,3 +1,6 @@
+const html=require('fs').readFileSync('dist/index.html','utf8')
+const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1])
+require('node:assert/strict')(scripts.length>=9&&scripts.every(s=>s.endsWith('?v=trees-3')))
 // Exercise the actual steering and braking logic on all three routes, with rendering stubbed out.
 const fs=require('fs'),vm=require('vm')
 let el=new Proxy({style:{},getContext(){return el}},{get:(t,k)=>k in t?t[k]:()=>el})
@@ -111,7 +114,10 @@ for(let i=0;i<12;i++)adaptResolution(160)
 assert.equal(renderScale,.625)
 assert(!lightMode)
 for(let i=0;i<12;i++)adaptResolution(160)
-assert(lightMode)
+assert.equal(renderScale,.5)
+for(let i=0;i<240;i++)adaptResolution(160)
+assert(!lightMode)
+assert.equal(renderScale,.5)
 streetView=null;lightMode=false;renderScale=1
 for(const bay of bays){
  const {e,x,z,type}=bay

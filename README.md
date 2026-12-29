@@ -14,7 +14,7 @@ A first-person browser driving game inspired by the Ramat Gan Diamond Exchange d
 
 The WebGL 2 renderer shares geometry, lighting, signals and traffic between the windscreen and rear-view mirror. The scene uses a cached sun shadow map, procedural sky, asphalt, paving and simulated reflections. The skyline beyond the map edge is illustrative. The dashboard and map are drawn separately so they stay sharp when the world resolution changes.
 
-The renderer reduces resolution during slow frames and switches to Canvas 2D if rendering remains very slow. Canvas 2D also runs when WebGL 2 is unavailable or its context is lost. This mode uses simpler buildings, shadows and mirror graphics. Hardware acceleration is recommended.
+The renderer reduces resolution during slow frames. The graphics button in the pause menu switches between WebGL and Canvas 2D manually. Canvas 2D is used automatically if WebGL 2 is unavailable or its context is lost. WebGL draws the same instanced tree meshes at all visible distances. This mode uses simpler buildings, shadows and mirror graphics. Hardware acceleration is recommended.
 
 - `dist/district-art.js` generates the street furniture, texture layers and packed neighbourhood geometry.
 - `dist/light.js` contains the vertex and fragment shaders.
