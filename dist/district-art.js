@@ -27,9 +27,11 @@ function streetArt(){
   const store=style==='shop'||style==='lobby',glass=['azure','mirror','silver','grid','sapphire'].includes(style)
   finishes[style]=[0,1].map(i=>tile(facadeTexture(style,store?3:glass?10:5,store?1:glass?10:5,i)))
  }
- const leaf=trees.map(tile)
+ const panels={}
+ for(const [key,img] of Object.entries(materials))if(key!=='trees')panels[key]=tile(img)
+ const leaf=materials.trees?materials.trees.slice(0,3).map(tile):trees.map(tile)
  // Unequal, drooping fronds with separate leaflets and a sunlit central rib.
- const palm=tile(palmArt)
+ const palm=tile(materials.trees?.[3]||palmArt)
  const flag=tile(pennant)
  const noise=asset(512,512,g=>{
   const data=g.createImageData(512,512)
@@ -47,9 +49,36 @@ function streetArt(){
   }
   g.putImageData(data,0,0)
  })
- return {tiles,random,shops,finishes,leaf,palm,flag,noise,label}
+ return {tiles,random,shops,finishes,panels,leaf,palm,flag,noise,label}
 }
 
+// World-space road wear shared by both renderers. Keep markings and stops legible.
+function roadWear(g){
+ g.save();g.clip('evenodd')
+ g.strokeStyle='#101a2a42';g.lineWidth=1.7;g.stroke()
+ for(const e of physical){
+  if(e.len<4)continue
+  for(let lane=0;lane<e.lanes;lane++){
+   const center=e.r*((2*lane+1)/e.lanes-1)
+   for(const wheel of [-.79,.79]){
+    const off=center+wheel
+    g.beginPath();g.moveTo(...at(e,0,off));g.lineTo(...at(e,e.len,off))
+    for(const width of [1.24,.67,.34]){
+     g.strokeStyle='#1016230e';g.lineWidth=width;g.stroke()
+    }
+   }
+   const n=abs(round(e.x*43+e.z*19+lane*73))
+   if(e.len>15&&n%3===0){
+    const along=3+(n%97)/97*(e.len-9)
+    g.beginPath();g.moveTo(...at(e,along,center+.38));g.lineTo(...at(e,along+2+n%4,center+.38))
+    g.lineWidth=1.79;g.strokeStyle='#12192922';g.stroke()
+    g.beginPath();g.arc(...at(e,along+1,center+.38),.37,0,T)
+    g.fillStyle='#192131bb';g.fill()
+   }
+  }
+ }
+ g.restore()
+}
 function groundPlan(){
  return asset(2048,2048,g=>{
   g.translate(1024,1024);g.scale(2,2)
@@ -67,16 +96,7 @@ function groundPlan(){
   g.beginPath()
   for(let ring of district.curbs)path(ring)
   g.fillStyle='#53555a';g.fill('evenodd')
-  g.save();g.clip('evenodd')
-  g.strokeStyle='#151d293d';g.lineWidth=2.3;g.stroke()
-  for(const e of physical){
-   for(let lane=0;lane<e.lanes;lane++)for(let wheel of [-.8,.8]){
-    const off=e.r*((2*lane+1)/e.lanes-1)+wheel
-    g.strokeStyle='#11142218';g.lineWidth=.69
-    g.beginPath();g.moveTo(...at(e,0,off));g.lineTo(...at(e,e.len,off));g.stroke()
-   }
-  }
-  g.restore()
+  roadWear(g)
   for(const {e,bounds:[lo,hi,start,end]} of bays){
    g.beginPath();path([at(e,lo,start),at(e,hi,start),at(e,hi,end),at(e,lo,end)])
    g.fillStyle='#928479';g.fill()
@@ -102,7 +122,7 @@ function groundPlan(){
 // Each vertex contains position, UV, normal, RGB, shader material and texture layer.
 // Group by neighbourhood and detail range, so small fittings are culled in batches.
 function streetGeometry(art){
- const {random,shops,finishes,leaf,palm,flag,label}=art
+ const {random,shops,finishes,panels,leaf,palm,flag,label}=art
  const groups=new Map(),palette=new Map()
  let batch
  function group(u,b,range=125){
@@ -153,11 +173,13 @@ function streetGeometry(art){
   const mid=len/2,base=bottom||min(4.2,height*.72),floors=max(1,round((height-base)/3.54))
   const glass=['azure','mirror','silver','grid','sapphire'].includes(style)
   const material=style==='sapphire'&&index<5?'stone':style
-  const variant=(index+k)%2,finish=finishes[material][variant]
+  const variant=(index+k)%2
+  const [upper,ground]=finishesFor(material,use,k)
+  const finish=panels[upper]??finishes[material][variant]
   const cols=max(1,round(len/(glass?1.54:2.94)))
   const stone=['#f1e4d3','#fffcf5','#eaeaea','#e2d4c2','#fff7ed'][k%5]
   group((u+l)/2,(b+d)/2,height>34?630:268)
-  quad(p(0,height,0),p(len,height,0),p(len,base,0),p(0,base,0),glass?white:stone,glass?3:2,finish,cols/(glass?10:5),floors/(glass?10:5))
+  quad(p(0,height,0),p(len,height,0),p(len,base,0),p(0,base,0),glass?white:stone,glass?3:2,finish,panels[upper]?max(.4,round(len/(glass?11:15))):cols/(glass?10:5),panels[upper]?floors/3:floors/(glass?10:5))
   if(bottom){
    const rounded=name==='בית גיבור ספורט'
    const spacing=rounded?3.65:7.1
@@ -166,7 +188,7 @@ function streetGeometry(art){
    prism(p,0,len,height-.48,height+.28,-.22,rounded?.42:1.15,'#c5d3d6')
    continue
   }
-  quad(p(0,base,0),p(len,base,0),p(len,0,0),p(0,0,0),white,2,finishes[glass||use==='homes'||use==='offices'?'lobby':'shop'][variant],max(1,round(len/3.8))/3,1)
+  quad(p(0,base,0),p(len,base,0),p(len,0,0),p(0,0,0),white,2,panels[ground]??finishes[glass||use==='homes'||use==='offices'?'lobby':'shop'][variant],panels[ground]?max(.35,round(len/15)):max(1,round(len/3.8))/3,1)
   if(len<1.5)continue
   // Skip detail on interior elevations well away from the playable streets.
   let roadDistance=Infinity
@@ -452,7 +474,7 @@ function streetGeometry(art){
    tall=kind==='palm'||kind==='cycad'
    h=kind==='cycad'?1.85:kind==='hedge'?1.16:kind==='palm'?10.3:8.4
   }
-  let width=h<2?2.45:h*(tall?.68:.78),img=tall?palm:leaf[floor(random()*leaf.length)]
+  let width=h<2?2.45:h*(tall?.68:.96),img=tall?palm:leaf[floor(random()*leaf.length)]
   group(u,b,169)
   for(let j=0;j<2;j++){
    let angle=j*PI/2+.47,p=axis(u,b,cos(angle),sin(angle)),r=width/2
@@ -466,7 +488,7 @@ function streetGeometry(art){
    prism(p,-.82,.82,.06,.46,-.82,.82,'#aba290')
    for(let j=0;j<2;j++){
     let q=axis(u,b,cos(j*1.57),sin(j*1.57))
-    quad(q(-1,1.16,0),q(1,1.16,0),q(1,.29,0),q(-1,.29,0),white,4,leaf[3])
+    quad(q(-1,1.16,0),q(1,1.16,0),q(1,.29,0),q(-1,.29,0),white,4,leaf[1])
    }
   }
  }

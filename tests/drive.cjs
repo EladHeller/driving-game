@@ -65,7 +65,13 @@ for(const [objects,radius] of [[signals,.5],[lights,.48],[bollards,.36],[furnitu
  }
 }
 console.log('Sidewalk bases checked',signals.length,lights.length,bollards.length,furniture.length)
+assert.equal(elevation('home',15,11,0),undefined)
+for(const key of ['facades','entrances','canopies'])prepareSheet(key,{})
+assert.equal(materials.trees.length,4)
+assert(elevation('home',15,11,0))
+groundPlan()
 const art=streetArt(),groups=streetGeometry(art)
+for(const key of ['old','home','office','glass','porch','cafe','lobby','service'])assert(art.tiles[art.panels[key]])
 assert(art.tiles.length<=256)
 let bytes=0
 for(const g of groups){

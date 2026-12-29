@@ -187,3 +187,62 @@ function frontage(ring,height,label,k){
  }
  return {...design,street,use:design.site?'shops':profile?.[0]}
 }
+
+// The three local sheets are independent. A failed decode keeps that
+// material's procedural version, including in the software renderer.
+const materials={}
+function prepareSheet(name,img){
+ const crop=(x,y,w,h)=>asset(w,h,g=>g.drawImage(img,x,y,w,h,0,0,w,h))
+ if(name==='facades'){
+  // Crop between storeys so repeating a panel never cuts a window.
+  materials.old=crop(3,6,618,526)
+  materials.home=crop(632,1,619,531)
+  materials.glass=crop(3,673,619,470)
+  materials.office=crop(632,645,620,485)
+ }else if(name==='entrances'){
+  materials.cafe=crop(1,2,1252,310)
+  materials.service=crop(1,319,1252,307)
+  materials.lobby=crop(1,633,1252,305)
+  materials.porch=crop(1,959,1252,294)
+ }else{
+  materials.trees=[crop(0,0,627,529),crop(627,0,627,529),crop(0,537,627,706),crop(627,537,627,706)]
+ }
+}
+function finishesFor(style,use,k){
+ const glass=['azure','mirror','silver','grid','sapphire'].includes(style)
+ const upper=glass?'glass':use==='homes'?'home':
+  style==='stone'||use==='offices'||style==='cream'&&k%2?'office':'old'
+ const ground=use==='homes'?'porch':use==='garage'?'service':
+  use==='shops'?(k%3?'cafe':'service'):glass||use==='offices'?'lobby':'service'
+ return [upper,ground]
+}
+const elevations=new Map()
+function elevation(key,width,height,variant){
+ const src=materials[key]
+ if(!src)return
+ const nx=max(1,round(width/(key==='glass'?11:15)))
+ const floors=3
+ const ny=height>4.3?max(1,round(height/(3.55*floors))):1
+ const id=[key,nx,ny,variant].join(':')
+ if(elevations.has(id)){
+  const cached=elevations.get(id)
+  elevations.delete(id);elevations.set(id,cached)
+  return cached
+ }
+ const w=min(896,nx*src.width),h=min(1152,ny*src.height)
+ const panel=asset(w,h,g=>{
+  for(let i=0;i<nx;i++)for(let j=0;j<ny;j++){
+   const a=round(i*w/nx),b=round(j*h/ny),dw=round((i+1)*w/nx)-a,dh=round((j+1)*h/ny)-b
+   g.save();g.translate(a,b)
+   if((i+variant)%2){g.translate(dw,0);g.scale(-1,1)}
+   g.drawImage(src,0,0,dw,dh);g.restore()
+  }
+  g.fillStyle=['#19293b14','#6340050b','#10253824'][variant%3];g.fillRect(0,0,w,h)
+  const shade=g.createLinearGradient(0,0,0,h)
+  shade.addColorStop(0,'#14243a00');shade.addColorStop(1,'#13243a40')
+  g.fillStyle=shade;g.fillRect(0,0,w,h)
+ })
+ if(elevations.size>=36)elevations.delete(elevations.keys().next().value)
+ elevations.set(id,panel)
+ return panel
+}

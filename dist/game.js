@@ -494,8 +494,10 @@ function streetscape(){
    const [p,q,d]=proj(u,0,b)
    if(d<.85)return
    const h=kind==='hedge'?1.07:kind==='cycad'?1.8:kind==='palm'?10:8
-   const w=h<2?2.25:6
-   c.drawImage(kind==='palm'?palmArt:trees[2],p-w*.5*F/d,q-h*F/d,w*F/d,h*F/d)
+   const tree=materials.trees?.[kind==='palm'?3:abs(round(u+3*b))%3]
+   const w=h<2?2.25:kind==='palm'?6.7:7.6
+   const img=h<2?trees[2]:tree||(kind==='palm'?palmArt:trees[2])
+   c.drawImage(img,p-w*.5*F/d,q-h*F/d,w*F/d,h*F/d)
   })
  }
 }
@@ -595,10 +597,11 @@ function facades(){
    const glass=['azure','mirror','silver','grid','sapphire'].includes(style)
    const rows=max(1,round((height-base)/3.63)),cols=clamp(round(len/(glass?1.55:2.8)),1,40)
    const material=style==='sapphire'&&index<5?'stone':style
-   const img=facadeTexture(material,dist>105?min(24,2*round(cols/2)):cols,rows,style==='sapphire'?(index===18?0:1):k%3)
+   const [upper,ground]=finishesFor(material,w.use,k)
+   const img=elevation(upper,len,height-base,k%3)||facadeTexture(material,dist>105?min(24,2*round(cols/2)):cols,rows,style==='sapphire'?(index===18?0:1):k%3)
    wall(u,b,l,d,base,height,img,dark)
    if(!bottom&&dist<105){
-    wall(u,b,l,d,0,base,facadeTexture(w.use==='homes'||w.use==='offices'?'lobby':awning||k%2?'shop':'lobby',clamp(round(len/4),1,14),1,k%4),dark)
+    wall(u,b,l,d,0,base,elevation(ground,len,base,k%2)||facadeTexture(w.use==='homes'||w.use==='offices'?'lobby':awning||k%2?'shop':'lobby',clamp(round(len/4),1,14),1,k%4),dark)
     if(label&&len>9){
      const s=min(.4,4/len)
      wall((u+l)/2-(l-u)*s,(b+d)/2-(d-b)*s,(u+l)/2+(l-u)*s,(b+d)/2+(d-b)*s,base-1,base,sign(label))
@@ -648,9 +651,76 @@ function cameraPose(){
  F=min(W*(H>W?.79:.67),H*1.1)
  Y=H*((H>W?.49:.46)+pitch*.0018)
 }
+// Reproject the baked shadows into the lower part of the windscreen only.
+let shadeMap,shadeFrame,shadePixels,horizon
+function ambientStreet(){
+ if(!shadeMap){
+  const sheet=asset(2048,2048,g=>{
+   g.translate(1024,1024);g.scale(2,2);g.beginPath()
+   for(const ring of district.curbs){
+    g.moveTo(...ring[0]);for(const p of ring)g.lineTo(...p);g.closePath()
+   }
+   roadWear(g)
+   for(const [u,b,kind] of [...props,...plantings]){
+    if(kind==='cycad'||kind==='hedge')continue
+    g.save();g.translate(u,b);g.rotate(.41)
+    g.fillStyle='#0e1f3266';g.fillRect(0,-.17,3.4,.34)
+    for(let j=0;j<17;j++){
+     const x=3.4+2*cos(j*2.4),z=1.54*sin(j*2.4)
+     g.beginPath();g.arc(x,z,.8+.53*cos(j*4.6),0,T);g.fillStyle='#0b192b30';g.fill()
+    }
+    g.restore()
+   }
+   for(const {x,z,span} of crossings){
+    g.fillStyle='#0b1b305c';g.fillRect(x+1.3,z-span+1.3,3.4,2*span)
+   }
+  })
+  const rgba=sheet.getContext('2d').getImageData(0,0,2048,2048).data
+  if(!ArrayBuffer.isView(rgba))return
+  shadeMap=new Uint8Array(2048*2048)
+  for(let i=0;i<shadeMap.length;i++)shadeMap[i]=rgba[4*i+3]
+ }
+ const w=min(832,round(W)),h=round((H*.78-Y)*w/W)
+ if(h<1)return
+ if(!shadeFrame||shadeFrame.width!==w||shadeFrame.height!==h){
+  shadeFrame=asset(w,h,g=>{shadePixels=g.createImageData(w,h)})
+ }
+ const pixels=shadePixels.data,imul=Math.imul
+ let i=0
+ for(let row=0;row<h;row++){
+  const depth=eye*F*w/(W*(row+.5)),step=eye/(row+.5)
+  const dx=C*step,dz=S*step,grain=max(0,1-depth/29)
+  let u=X+S*depth-dx*w*.5,b=Z-C*depth-dz*w*.5
+  for(let j=0;j<w;j++,u+=dx,b+=dz){
+   const p=(1024+2*u)|0,q=(1024+2*b)|0
+   const alpha=shadeMap[(q<<11)+p]||0
+   const n=imul(((u*18)|0)^imul((b*18)|0,1973),1597334677)>>>24
+   pixels[i++]=11;pixels[i++]=23;pixels[i++]=39;pixels[i++]=alpha+n*.22*grain
+  }
+ }
+ shadeFrame.getContext('2d').putImageData(shadePixels,0,0)
+ c.drawImage(shadeFrame,0,Y,W,h*W/w)
+}
+function skyline(){
+ if(!horizon)horizon=asset(4096,320,g=>{
+  for(let plane=0;plane<2;plane++){
+   for(let j=0;j<104;j++){
+    const x=j*40+plane*12,h=25+floor((plane?76:184)*(.5+.5*cos(j*7.31+plane+sin(j*2.7)))**3)
+    g.fillStyle=plane?'#a4a8ac':'#bdc7cb';g.fillRect(x,320-h,43,h)
+    g.fillRect(x+8,315-h,17,6)
+    g.fillStyle=plane?'#ccd0ce':'#d7e0df';g.fillRect(x,320-h,10,h)
+    for(let y=326-h;y<320;y+=7)g.fillRect(x+13,y,28,3)
+   }
+  }
+ })
+ const scale=F*T/4096
+ c.save();c.globalAlpha=.66
+ for(let l=-((a+look)%T+T)%T*F+W/2-T*F;l<W;l+=T*F)c.drawImage(horizon,l,Y-319*scale,4096*scale,320*scale)
+ c.restore()
+}
 function world(){
  rect(0,0,W,Y+3,grad(0,Y,'#67b3e3','#c1e0ee','#ffefd8'))
- queue=[];pavement();courts();roadside();streetscape();stationView();square();guides();facades()
+ skyline();queue=[];pavement();courts();ambientStreet();roadside();streetscape();stationView();square();guides();facades()
  for(let {e,t,x:u,z:b} of lights){
   if(hypot(X-u,Z-b)>88)continue
   add(u,b,4,()=>{
@@ -667,8 +737,10 @@ function world(){
   if(abs(u-X)>99||abs(b-Z)>99)continue
   let [p,q,d]=proj(u,0,b);if(d<1||p< -3*F/d||p>W+3*F/d)continue
   let s=F/d
-  if(d<55)face(Array.from({length:12},(_,i)=>[u+1.4+1.75*cos(i*T/12),0,b+.5+1.3*sin(i*T/12)]),'#17233340')
-  add(u,b,3,()=>c.drawImage(img,p-2.17*s,q-5.7*s,4.34*s,5.7*s))
+
+  const k=abs(round(11*u+5*b)),h=5.2+(k%27)/8,w=h*(.78+(k%9)*.032)
+  const tree=materials.trees?.[k%3]||img
+  add(u,b,4,()=>c.drawImage(tree,p-w*.5*s,q-h*s,w*s,h*s))
  }
  for(let car of bays)if(!car.empty&&hypot(X-car.x,Z-car.z)<86)add(car.x,car.z,3,()=>vehicle(car))
  for(let car of cars)add(car.x,car.z,3,()=>vehicle(car))
@@ -1013,7 +1085,18 @@ function initGraphics(){
  if(typeof createStreetView!=='function')return
  try{streetView=createStreetView(cityCanvas)}catch(err){console.warn('WebGL unavailable',err);streetView=null}
 }
-initGraphics()
+if(typeof Image!=='undefined'){
+ const load=async name=>{
+  const img=new Image()
+  img.src='textures/'+name+'.webp'
+  await img.decode()
+  prepareSheet(name,img)
+ }
+ Promise.allSettled(['facades','entrances','canopies'].map(load)).then(()=>{
+  initGraphics()
+  if(!running)draw()
+ })
+}
 cityCanvas.addEventListener('webglcontextlost',event=>{event.preventDefault();streetView=null;draw()})
 cityCanvas.addEventListener('webglcontextrestored',()=>{initGraphics();draw()})
 function draw(){
