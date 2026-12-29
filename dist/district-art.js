@@ -29,29 +29,7 @@ function streetArt(){
  }
  const leaf=trees.map(tile)
  // Unequal, drooping fronds with separate leaflets and a sunlit central rib.
- const palm=tile(asset(512,768,g=>{
-  g.fillStyle='#614a35';g.fillRect(247,190,18,578)
-  for(let i=0;i<110;i++){
-   g.fillStyle=i%2?'#35291f':'#a4845c'
-   g.fillRect(247,190+5.27*i,10+random()*10,1+random()*3)
-  }
-  for(let i=0;i<38;i++){
-   let a=i*2.4,r=95+random()*138,lift=50+random()*68
-   const point=t=>[256+cos(a)*r*t,188+sin(a)*r*t*.67-lift*4*t*(1-t)+55*t*t]
-   const draw=(p,q,width,col)=>{
-    g.strokeStyle=col;g.lineWidth=width;g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()
-   }
-   for(let j=0;j<55;j++){
-    let t=j/55,p=point(t),q=point(t+.022)
-    draw(p,q,3-t*2,'#7a7339')
-    for(let side of [-1,1]){
-     let sz=(1.1-t)*random()*32+5
-     draw(p,[p[0]+sz*(cos(a)-side*sin(a)),p[1]+sz*(1.2+side*cos(a))],2+random()*2,
-      ['#203b27','#41592c','#6d7933','#8a964b','#a8b760'][clamp(floor((185-p[1])/90+random()*2.7+1),0,4)])
-    }
-   }
-  }
- }))
+ const palm=tile(palmArt)
  const flag=tile(pennant)
  const noise=asset(512,512,g=>{
   const data=g.createImageData(512,512)
@@ -82,6 +60,10 @@ function groundPlan(){
   for(let [ring,water] of district.parks){
    g.beginPath();path(ring);g.fillStyle=water?'#638c97':'#71914b';g.fill()
   }
+  g.beginPath();g.moveTo(...westApproach[0])
+  for(const p of westApproach.slice(1))g.lineTo(...p)
+  g.lineWidth=10;g.strokeStyle='#616974';g.stroke()
+  g.setLineDash([3,3]);g.lineWidth=.16;g.strokeStyle='#e0ded6';g.stroke();g.setLineDash([])
   g.beginPath()
   for(let ring of district.curbs)path(ring)
   g.fillStyle='#53555a';g.fill('evenodd')
@@ -95,8 +77,8 @@ function groundPlan(){
    }
   }
   g.restore()
-  for(const {e,t,side} of bays){
-   g.beginPath();path([at(e,t-1.43,3.34*side),at(e,t+1.43,3.34*side),at(e,t+1.43,8.49*side),at(e,t-1.43,8.49*side)])
+  for(const {e,bounds:[lo,hi,start,end]} of bays){
+   g.beginPath();path([at(e,lo,start),at(e,hi,start),at(e,hi,end),at(e,lo,end)])
    g.fillStyle='#928479';g.fill()
   }
   for(const [x,z,,radius] of squares){
@@ -164,7 +146,7 @@ function streetGeometry(art){
   quad(p(a,high,r),p(b,high,r),p(b,low,r),p(a,low,r),white,5,id,-1)
  }
  const axis=(u,b,dx=1,dz=0)=>(s,y,r)=>[u+dx*s+dz*r,y,b+dz*s-dx*r]
- for(let {u,b,l,d,len,height,k,style,awning,index,bottom,label:name} of walls){
+ for(let {u,b,l,d,len,height,k,style,awning,index,bottom,use,label:name} of walls){
   // Leave space for the colonnade on the curved southern facade.
   if(name==='מגדל משה אביב'&&index>=1&&index<=5)height=227
   const p=axis(u,b,(l-u)/len,(d-b)/len)
@@ -184,7 +166,7 @@ function streetGeometry(art){
    prism(p,0,len,height-.48,height+.28,-.22,rounded?.42:1.15,'#c5d3d6')
    continue
   }
-  quad(p(0,base,0),p(len,base,0),p(len,0,0),p(0,0,0),white,2,finishes[glass?'lobby':'shop'][variant],max(1,round(len/3.8))/3,1)
+  quad(p(0,base,0),p(len,base,0),p(len,0,0),p(0,0,0),white,2,finishes[glass||use==='homes'||use==='offices'?'lobby':'shop'][variant],max(1,round(len/3.8))/3,1)
   if(len<1.5)continue
   // Skip detail on interior elevations well away from the playable streets.
   let roadDistance=Infinity
@@ -205,6 +187,23 @@ function streetGeometry(art){
    prism(p,mid-3,mid+3,height+2.2,height+2.4,-4.2,-1.4,'#807e77')
    prism(p,mid+1,mid+1.07,height+2.4,height+4.6,-2,-1.92,steel)
   }
+  if(name?.startsWith('גינדי הייטס')&&len>9){
+   for(let y=base+3.4;y<height-2;y+=3.55){
+    prism(p,1,len-1,y-.17,y+.08,.02,1.16,'#ded9ca')
+    quad(p(1,y+.93,1.17),p(len-1,y+.93,1.17),p(len-1,y+.08,1.17),p(1,y+.08,1.17),'#789397')
+   }
+  }
+  if(use==='trade'&&len>6&&height<34){
+   // Condensers and shadowed ventilation grilles on older office fronts.
+   for(let j=0;j<min(floors-1,5);j++){
+    const y=base+.45+j*(height-base)/floors,s=1.5+(len-3)*((k+j*3)%7)/7
+    prism(p,s-.5,s+.5,y,y+.62,0,.62,'#d3cec0')
+    for(let f=0;f<4;f++){
+     const v=y+.08+.13*f
+     quad(p(s-.41,v,.63),p(s+.19,v,.63),p(s+.19,v+.07,.63),p(s-.41,v+.07,.63),'#666760')
+    }
+   }
+  }
   if(glass&&len>6){
    for(let t=0;t<len;t+=len/Math.ceil(len/5.8)){
     prism(p,t,t+.22,0,height,0,.37,k%2?'#9eafb2':'#d3d6d0')
@@ -216,7 +215,7 @@ function streetGeometry(art){
    for(let f=1;f<floors;f++){
     const y=base+(height-base)*f/floors
     if(k%3!==2||f%2===0)prism(p,0,len,y-.12,y+.11,0,.29,stone)
-    if(k%3===0&&len>8){
+    if((use==='homes'||!use&&k%3===0)&&len>8){
      // Projecting balconies, slab, balustrade and top rail.
      for(let t=1;t+3.8<len;t+=8.7){
       prism(p,t,t+3.8,y-.17,y+.04,0,1.19,stone)
@@ -229,6 +228,16 @@ function streetGeometry(art){
      }
     }
    }
+  }
+  if(use==='homes'||use==='garage'||use==='offices'){
+   if(len>7){
+    for(let t=1;t<len;t+=5.5)prism(p,t-.2,t+.2,0,base,0,.45,stone)
+    if(use==='garage'&&index%2===0){
+     prism(p,mid-3,mid+3,0,3.1,0,.25,'#243039')
+     for(let j=0;j<16;j++)prism(p,mid-3,mid+3,j*.18,j*.18+.045,.24,.29,'#52616b')
+    }
+   }
+   continue
   }
   if(len<5.3)continue
   const n=Math.ceil(len/10),span=len/n
@@ -281,6 +290,66 @@ function streetGeometry(art){
   }
   for(let i=0;i<10;i++)prism(p,-4+i*.4,-3.6+i*.4,.15,1.05-i*.09,-1.6,1.6,'#9caeb1')
  }
+  for(const [x,z] of forkLights){
+  group(x,z,145)
+  const p=axis(x,z,0,1)
+  prism(p,-.075,.075,0,7,-.075,.075,steel)
+  for(const s of [-1,1]){
+   for(let i=0;i<2;i++){
+    const r=i?.065:-.065
+    quad(p(0,6.92,r),p(s*2.6,8.15,r),p(s*2.6,8.31,r),p(0,7.08,r),steel)
+   }
+   prism(p,s*2.25-.35,s*2.25+.35,8.06,8.18,-.16,.16,steel)
+  }
+ }
+ {
+  const {x,z,dx,dz}=busStop,p=axis(x,z,dx,dz)
+  group(x,z,140)
+  prism(p,-2.8,2.8,2.55,2.71,-1,1,'#384951')
+  for(const t of [-2.6,0,2.6])prism(p,t-.06,t+.06,0,2.6,-.99,-.86,steel)
+  prism(p,-2.6,2.6,.43,.54,-.85,-.32,'#ab9276')
+  prism(p,2.56,2.65,0,2.59,.79,.88,steel)
+  prism(p,1.84,2.68,1.98,2.49,.88,.95,'#edae22')
+  board(p,-2,2,2.08,2.55,.94,label('ז׳בוטינסקי','#213941'))
+ }
+ for(const {x,z,span,paint,caption} of crossings){
+  group(x,z,268)
+  const p=axis(x,z,0,1)
+  for(const s of [-span,span])prism(p,s-.32,s+.32,0,5.7,-.48,.48,paint)
+  prism(p,-span-.42,span+.42,5.5,5.89,-1.65,1.65,paint)
+  for(let t=-span;t<span;t+=1.75)prism(p,t,t+.1,5.89,8.18,-1.52,1.52,paint)
+  for(const side of [-1,1]){
+   const r=side*1.58
+   prism(p,-span,span,7.95,8.15,r-.08,r+.08,paint)
+   prism(p,-span,span,6.83,6.91,r-.06,r+.06,paint)
+   const panel=label(caption,side<0?'#155376':'#463975','#fff9dd','RAMAT GAN    /    BURSA')
+   board(p,-8*side,8*side,5.96,8.02,side*1.68,panel)
+   for(let t=-span;t<span;t+=.22){
+    if(abs(t)>8)quad(p(t,7,r),p(t+.034,7,r),p(t+.034,5.8,r),p(t,5.8,r),paint)
+   }
+  }
+ }
+ for(const {x,z,dx,dz} of rails){
+  group(x,z,105)
+  const p=axis(x,z,dx,dz)
+  for(const h of [.14,.88])prism(p,-1,1,h,h+.07,-.042,.042,'#264139')
+  for(let t=-1;t<1;t+=.2)quad(p(t,.9,0),p(t+.034,.9,0),p(t+.034,.06,0),p(t,.06,0),'#25453d')
+ }
+ // Stone drum and a pair of curved bronze ribbons between the Shanti palms.
+ group(-213.9,235.1,145)
+ const polar=(i,r,h)=>[-213.9+r*cos(i*T/32),h,235.1+r*sin(i*T/32)]
+ for(let i=0;i<32;i++){
+  quad(polar(i,3,.5),polar(i+1,3,.5),polar(i+1,3,0),polar(i,3,0),'#514d49')
+  quad(polar(i,3,.5),polar(i+1,3,.5),polar(0,0,.5),polar(0,0,.5),'#cec1a7')
+ }
+ for(const side of [-1,1]){
+  const curve=(t,w)=>[-213.9+side*(1.8-2*sin(PI*t)+w),.5+4*t,235.1+side*(.7*cos(PI*t)+w)]
+  for(let i=0;i<24;i++){
+   const a=i/24,b=(i+1)/24
+   quad(curve(a,0),curve(a,.28),curve(b,.28),curve(b,0),i<9?'#b38249':'#966033')
+   quad(curve(a,.28),curve(a,.34),curve(b,.34),curve(b,.28),'#edbe78')
+  }
+ }
  function road(e,t,y,r){const [x,z]=at(e,t,r);return [x,y,z]}
  function stripe(e,start,end,left,right,col,y=.018){
   quad(road(e,start,y,left),road(e,start,y,right),road(e,end,y,right),road(e,end,y,left),col,6)
@@ -289,8 +358,9 @@ function streetGeometry(art){
  for(let e of kerbs){
   group(e.x,e.z,145)
   const point=(s,y,r)=>road(e,s,y,r)
+  const neutral=squares.some(([x,z,,r])=>hypot(e.x-x,e.z-z)<r+2)
   for(let t=0;t<e.len;t+=1.25){
-   let end=min(t+1.25,e.len),col=t%2.5===0?'#bf382e':ivory
+   let end=min(t+1.25,e.len),col=t%2.5===0?(neutral?'#3a4044':'#bf382e'):ivory
    stripe(e,t,end,-.24,.01,col,.13)
    quad(point(t,.13,.01),point(end,.13,.01),point(end,0,.01),point(t,0,.01),col)
   }
@@ -311,7 +381,7 @@ function streetGeometry(art){
    }
   }
  }
- for(let {e,t,side,x,z} of bays){group(x,z,110);stripe(e,t-1.425,t-1.34,side*3.44,side*8.4,ivory)}
+ for(let {e,bounds:[lo,,start,end],x,z} of bays){group(x,z,110);stripe(e,lo,lo+.09,start,end,ivory)}
  for(const e of fixtures){
   group(e.u,e.b,132)
   for(let r=-e.r+.32;r<e.r-.45;r+=.91)stripe(e,e.len-1.36,e.len+1.36,r,r+.48,ivory,.023)
@@ -375,15 +445,20 @@ function streetGeometry(art){
    prism(p,-.07,.07,0,.74,-.07,.07,'#344450')
    prism(p,-.075,.075,.59,.67,-.075,.075,'#e9eadc')
  }
- const planting=[...props.map(([x,z])=>[x,z]),[-54,85],[-59,87],[-58,82]]
- for(let [u,b] of planting){
+ const planting=[...props.map(([x,z])=>[x,z]),[-54,85],[-59,87],[-58,82],...plantings]
+ for(let [u,b,kind] of planting){
   let tall=hypot(u+214,b-235)<3||random()<.15,h=tall?7.9+random()*3.2:5.1+random()*3.55
-  let width=h*(tall?.68:.78),img=tall?palm:leaf[floor(random()*leaf.length)]
+  if(kind){
+   tall=kind==='palm'||kind==='cycad'
+   h=kind==='cycad'?1.85:kind==='hedge'?1.16:kind==='palm'?10.3:8.4
+  }
+  let width=h<2?2.45:h*(tall?.68:.78),img=tall?palm:leaf[floor(random()*leaf.length)]
   group(u,b,169)
   for(let j=0;j<2;j++){
    let angle=j*PI/2+.47,p=axis(u,b,cos(angle),sin(angle)),r=width/2
    quad(p(-r,h,0),p(r,h,0),p(r,0,0),p(-r,0,0),j===0?'#ffffdb':'#d7e3c5',4,img)
   }
+  if(kind)continue
   group(u,b,55)
   let p=axis(u,b)
   if(sidewalk(u,b,1.16))prism(p,-.81,.81,0,.09,-.81,.81,'#6b634f')

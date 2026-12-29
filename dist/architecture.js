@@ -1,6 +1,10 @@
 // Local art direction keyed by footprint, in the district's metre coordinates.
 // Heights are visual estimates. The underlying map stays unchanged.
 const landmarks={
+ 'גינדי הייטס 1':['mirror',104],'גינדי הייטס 2':['silver',104],
+ 'בית עוז':['grid',55],'בית עורק':['grid',55],'מגדל מכבי':['silver',91],
+ 'מגדל ששון חוגי':['azure',69],'בית איילון ביטוח':['mirror',69],
+ 'מגדל התאומים 1':['grid',70],'מגדל התאומים 2':['grid',70],
  'לאונרדו סיטי טאוור':['silver',171], 'מגדל ONE':['mirror',158],
  'מגדל אייקון':['azure',117], 'מגדל אקסצ\'יינג\' משרדים':['grid',198],
  'מגדל אקסצ\'יינג\' מגורים':['silver',206],
@@ -135,3 +139,51 @@ const towerProfiles={
 const stationEntrances=[[56,319,'A'],[-18,350,'B'],[-29,320,'C']]
 const squares=[[-57,85.3,'כיכר אצ״י',8.6],[-213.9,235.1,'כיכר שנטי',3.3],
  [-86.7,-162.5,'כיכר גדליהו רכטר',7],[216,219.2,'כיכר הגבורה',6.8]]
+
+// Street-level observations are documented in docs/streets.md.
+// Assign one finish to each footprint so corner buildings stay continuous.
+const streets={
+ 'אבא הלל':['offices','grid','mirror','silver'],
+ 'אביגיל':['homes','cream','stone','cream'],
+ 'אהליהב':['trade','sand','ribbon','sand'],
+ 'ביאליק':['trade','sand','cream','ribbon'],
+ 'בצלאל':['trade','stone','ribbon','mirror'],
+ "האחים בז'רנו":['homes','sand','cream','sand'],
+ 'הבונים':['trade','sand','ribbon','stone'],
+ 'החילזון':['offices','mirror','azure','grid'],
+ 'היוזמה':['garage','stone','ribbon','grid'],
+ 'היצירה':['shops','sand','ribbon','cream'],
+ 'הרי הגלעד':['homes','stone','cream','ribbon'],
+ 'הרקון':['shops','cream','ribbon','sand'],
+ 'התע"ש':['trade','ribbon','sand','ribbon'],
+ "זאב ז'בוטינסקי":['offices','silver','stone','grid'],
+ 'זיסמן שלום':['offices','stone','mirror','silver'],
+ 'יהודית':['homes','cream','cream','stone'],
+ 'יצחק מודעי':['offices','ribbon','stone','grid'],
+ 'מנחם בגין':['offices','mirror','grid','silver'],
+ 'רות':['homes','cream','stone','cream'],
+ 'שוהם':['shops','sand','grid','stone'],
+ 'תובל':['shops','ribbon','cream','mirror']
+}
+const crossings=[
+ {x:30,z:-278,span:17,paint:'#265645',caption:'רמת גן  •  עיר הגנים'},
+ {x:-201,z:341,span:22,paint:'#687476',caption:'מתחם הבורסה  •  רמת גן'}
+]
+function frontage(ring,height,label,k){
+ const design=architecture(ring,height,label,k)
+ const mid=i=>(min(...ring.map(p=>p[i]))+max(...ring.map(p=>p[i])))/2
+ const x=mid(0),z=mid(1)
+ let street='',distance=52
+ for(const e of physical){
+  if(!streets[e.name]||abs(e.x-x)>distance+e.len+8||abs(e.z-z)>distance+e.len+8)continue
+  const t=clamp((x-e.x)*e.dx+(z-e.z)*e.dz,0,e.len)
+  const d=hypot(x-e.x-e.dx*t,z-e.z-e.dz*t)-e.r
+  if(d<distance){distance=d;street=e.name}
+ }
+ const profile=streets[street]
+ if(profile&&!design.site&&!label&&height>=8&&height<=35){
+  design.style=profile[1+k%3]
+  if(profile[0]==='shops')design.awning=['#28574b','#913c37','#343b41'][k%3]
+ }
+ return {...design,street,use:design.site?'shops':profile?.[0]}
+}

@@ -6,6 +6,19 @@ vm.runInNewContext(['fleet','district','roads','architecture','district-art','tr
 assert.equal(new Set(district.blocks.map(b=>architecture(...b).site).filter(Boolean)).size,12)
 assert(walls.every(w=>Number.isFinite(w.height)&&w.height>0&&w.style))
 assert(bays.length>40)
+console.log("Street details",rails.length,plantings.length,bays.length)
+assert(sidewalk(busStop.x,busStop.z,3.1)&&outsideBuildings(busStop.x,busStop.z,3.1))
+for(const [u,b] of forkLights)assert(sidewalk(u,b,.35))
+for(const {x,z,span} of crossings)for(const s of [-span,span]){
+ assert(sidewalk(x,z+s,.6)&&outsideBuildings(x,z+s,.6))
+}
+for(const name of new Set(edges.map(e=>e.name))){
+ if(name&&!name.startsWith('כיכר'))assert(streets[name],name)
+}
+assert(forkLights.some(([u,b])=>u< -250&&b>100))
+for(const name of Object.keys(parking))assert(bays.some(o=>o.e.name===name),name)
+for(const {x,z,dx,dz} of rails)for(const t of [-1,0,1])assert(sidewalk(x+t*dx,z+t*dz,.08))
+for(const [x,z] of plantings)assert(sidewalk(x,z,.15))
 for(const [name,profile] of Object.entries(towerProfiles)){
  const podium=buildings.find(b=>b.label===name)
  const upper=walls.filter(w=>w.label===name&&w.bottom)
@@ -29,6 +42,17 @@ assert.equal(phase(edges[5]),0)
 assert.equal(phase(edges[221]),2)
 assert.equal(signals.length,edges.filter(e=>e.signal).length)
 assert(signals.length>0&&lights.length>0&&bollards.length>0)
+function onAsphalt(u,b){
+ let inside=false
+ for(const ring of district.curbs){
+  let [l,d]=ring.at(-1)
+  for(const [p,q] of ring){
+   if((q>b)!==(d>b)&&u<(l-p)*(b-q)/(d-q)+p)inside=!inside
+   l=p;d=q
+  }
+ }
+ return inside
+}
 for(const [objects,radius] of [[signals,.5],[lights,.48],[bollards,.36],[furniture,1.19]]){
  for(const item of objects){
   const {x,z}=item
@@ -36,15 +60,7 @@ for(const [objects,radius] of [[signals,.5],[lights,.48],[bollards,.36],[furnitu
   // Independently sample the actual even-odd asphalt mask at the base.
   for(let i=0;i<9;i++){
    const u=x+cos(i*PI/4)*(i===8?0:radius-.01),b=z+sin(i*PI/4)*(i===8?0:radius-.01)
-   let inside=false
-   for(const ring of district.curbs){
-    let [l,d]=ring.at(-1)
-    for(const [p,q] of ring){
-     if((q>b)!==(d>b)&&u<(l-p)*(b-q)/(d-q)+p)inside=!inside
-     l=p;d=q
-    }
-   }
-   assert(!inside,'Street furniture intersects the asphalt')
+   assert(!onAsphalt(u,b),'Street furniture intersects the asphalt')
   }
  }
 }
@@ -75,8 +91,14 @@ assert(lightMode)
 streetView=null;lightMode=false;renderScale=1
 for(const bay of bays){
  const {e,x,z,type}=bay
+ const w=specs[type][1]/2,h=specs[type][3]/2
+ for(const s of [-h,0,h])for(const t of [-w,w]){
+  const u=x+s*sin(bay.a)+t*cos(bay.a),b=z-s*cos(bay.a)+t*sin(bay.a)
+  assert(outsideBuildings(u,b,.01))
+  assert(!onAsphalt(u,b),e.name)
+ }
  const lateral=Math.abs((z-e.z)*e.dx-(x-e.x)*e.dz)
- assert(lateral-specs[type][3]/2>e.r,'Parking intrudes into driving lane')
+ assert(lateral-specs[type][bay.along?1:3]/2>e.r,'Parking intrudes into driving lane')
 }
 for(let i=0;i<3;i++){
  restart(i);cars=[];running=true;won=false

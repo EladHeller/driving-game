@@ -21,7 +21,7 @@ The renderer reduces resolution during slow frames and switches to Canvas 2D if 
 - `dist/renderer.js` manages WebGL resources, camera views, vehicles and navigation decals.
 - `node tests/drive.cjs` checks the geometry buffers and automatic quality selection alongside the driving tests.
 
-The streetscape uses original procedural artwork. In `dist/architecture.js`, twelve HaYetsira frontages and selected landmarks have individual profiles. Street-level imagery was used for visual comparison only. Heights, shop signs, window layouts, landscaping and parking are illustrative. When refreshing the district extract, check the footprint anchors against the new geometry and run the driving tests.
+The streetscape uses original procedural artwork. In `dist/architecture.js`, twelve HaYetsira frontages and selected landmarks have individual profiles. See the [street-by-street reference notes](docs/streets.md) for Google Street View comparisons and coverage limits. Heights, shop signs, window layouts, landscaping and parking are illustrative. When refreshing the district extract, check the footprint anchors against the new geometry and run the driving tests.
 
 ## Run locally
 

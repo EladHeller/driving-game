@@ -197,7 +197,7 @@ function createStreetView(canvas3d){
   const visible=[]
   for(const list of [cars,parked])for(const o of list){
    const dx=o.x-X,dz=o.z-Z,d=sn*dx-cs*dz
-   if(d< -3||d>(mirror?80:151)||abs(dx*cs+dz*sn)*focalX>d+6)continue
+   if(d< -3||d>(o.parked?(mirror?48:83):mirror?80:151)||abs(dx*cs+dz*sn)*focalX>d+6)continue
    let m=meshes[o.type]||meshes.find(Boolean)
    if(!m)continue
    visible.push([o,m])

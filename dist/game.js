@@ -83,7 +83,8 @@ function sign(name){
  }))
  return signs.get(name)
 }
-const buildings=district.blocks.map(block=>({ring:block[0],...architecture(...block)}))
+const physical=edges.filter(e=>e.one||e.from<e.to||!e.next.length&&!e.prev.length||!edges.some(q=>q.from===e.to&&q.to===e.from))
+const buildings=district.blocks.map(block=>({ring:block[0],...frontage(...block)}))
 function addWalls(ring,design,bottom=0){
  for(let i=0;i<ring.length;i++){
   let [u,b]=ring[i],[l,d]=ring[(i+1)%ring.length],len=hypot(l-u,d-b)
@@ -144,7 +145,7 @@ function moveAlongCurbs(dx,dz){
  }
  return contact
 }
-const physical=edges.filter(e=>e.one||e.from<e.to||!e.next.length&&!e.prev.length||!edges.some(q=>q.from===e.to&&q.to===e.from))
+
 const marked=new Set()
 for(let e of physical){
  const key=e.to
@@ -161,9 +162,20 @@ function near(e,range){
  let u=e.x+e.dx*t-X,b=e.z+e.dz*t-Z
  return u*u+b*b<range*range
 }
+// Beyond the last playable turn at Zisman, the backdrop carries on below
+// the pedestrian bridge. Keep the painted curb at the edge of play.
+const westApproach=[[-156,343],[-171,346],[-204.5,353.4],[-270.5,386.3]]
 function pavement(){
  rect(0,Y,W,H,grad(Y,H*.75,'#c5c3ba','#d8cebd','#bdb8ab'))
  for(let [p,water] of district.parks)if(hypot(p[0][0]-X,p[0][1]-Z)<170)face(p.map(([u,b])=>[u,0,b]),water?'#72a8b8':'#8fab67')
+ for(let i=1;i<westApproach.length;i++){
+  const [x,z]=westApproach[i-1],[u,b]=westApproach[i],len=hypot(u-x,b-z)
+  const e={x,z,dx:(u-x)/len,dz:(b-z)/len}
+  if(hypot(X-x,Z-z)<180){
+   strip(e,-1,len+1,-5,5,'#616974')
+   for(let t=0;t<len;t+=6)strip(e,t,t+2.8,-.07,.07,'#e0ded6')
+  }
+ }
  // Paving joints stop at the asphalt mask.
  c.beginPath()
  for(let i=-23;i<=23;i++){
@@ -195,7 +207,8 @@ function pavement(){
  for(let e of kerbs){
   if(!near(e,69))continue
   strip(e,0,e.len,-.21,-.09,'#f7cc70')
-  for(let t=0;t<e.len;t+=2)strip(e,t,min(e.len,t+2),-.025,.27,t%4?'#fff7e9':'#b44239')
+  const dark=squares.some(([u,b,,r])=>hypot(e.x-u,e.z-b)<r+2)
+  for(let t=0;t<e.len;t+=2)strip(e,t,min(e.len,t+2),-.025,.27,t%4?'#fff7e9':dark?'#3a4044':'#b44239')
  }
  for(let e of physical){
   if(!near(e,83))continue
@@ -248,24 +261,95 @@ for(let e of physical){
 }
 // The rendered asphalt is an even-odd polygon with islands. Also check the
 // drivable lane buffers, since the simplified curb and road models differ.
+// Only curbs crossing this horizontal band can affect the ray test or
+// clearance. Keep broad queries exact for checking whole traffic islands.
+const curbBands=new Map()
+for(const k of kerbs){
+ const end=k.z+k.len*k.dz
+ for(let row=floor((min(k.z,end)-2)/10);row<=floor((max(k.z,end)+2)/10);row++){
+  if(!curbBands.has(row))curbBands.set(row,[])
+  curbBands.get(row).push(k)
+ }
+}
 function sidewalk(u,b,radius){
  if(match(u,b,0).clear>=-radius)return false
  let inside=false
- for(const k of kerbs){
+ for(const k of radius>2?kerbs:curbBands.get(floor(b/10))||[]){
   const dx=u-k.x,dz=b-k.z
   if((k.z>b)!==(k.z+k.dz*k.len>b)&&dx<dz*k.dx/k.dz)inside=!inside
   const t=clamp(dx*k.dx+dz*k.dz,0,k.len)
   if((dx-t*k.dx)**2+(dz-t*k.dz)**2<radius**2)return false
  }
  if(inside)return false
- return !bays.some(car=>abs(car.x-u)<2.8+radius&&abs(car.z-b)<1.46+radius)
+ return !bays.some(car=>parkedNear(car,u,b,radius))
+}
+// Reserve space for cars by checking both ends and both sides of each bay.
+// Offset is measured from the edge, independent of lane width.
+const footprints=buildings.map(({ring})=>{
+ const xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1])
+ return {ring,left:min(...xs),right:max(...xs),north:min(...zs),south:max(...zs)}
+})
+function outsideBuildings(x,z,r){
+ for(const {ring,left,right,north,south} of footprints){
+  if(x<left-r||x>right+r||z<north-r||z>south+r)continue
+  let inside=false
+  for(let i=0;i<ring.length;i++){
+   const [u,b]=ring[i],[l,d]=ring[(i+1)%ring.length]
+   if((b>z)!==(d>z)&&x<(l-u)*(z-b)/(d-b)+u)inside=!inside
+   const dx=l-u,dz=d-b,t=clamp(((x-u)*dx+(z-b)*dz)/(dx*dx+dz*dz||1),0,1)
+   if((x-u-t*dx)**2+(z-b-t*dz)**2<r*r)return false
+  }
+  if(inside)return false
+ }
+ return true
+}
+const parking={'בצלאל':'across',"האחים בז'רנו":'mixed','הבונים':'mixed','שוהם':'mixed',
+ 'אהליהב':'along','תובל':'along','הרקון':'mixed','יהודית':'along','אביגיל':'along','רות':'along','התע"ש':'along'}
+function parkedNear(car,u,b,r){
+ const dx=u-car.x,dz=b-car.z
+ if(abs(dx)>3+r||abs(dz)>3+r)return false
+ return abs(dx*cos(car.a)+dz*sin(car.a))<1.16+r&&abs(dx*sin(car.a)-dz*cos(car.a))<2.56+r
+}
+function streetParking(){
+ for(const e of physical){
+  const pattern=parking[e.name]
+  if(!pattern||e.len<13)continue
+  for(const side of [-1,1]){
+   const along=pattern==='along'||pattern==='mixed'&&side===1
+   const depth=along?2.46:5.12,half=along?2.82:1.4
+   for(let t=4+half;t<=e.len-3-half;t+=half*2){
+    const [x,z]=at(e,t,side*(e.r+.14+depth/2))
+    const a=e.angle+(along?0:side*PI/2)
+    if(bays.some(o=>hypot(o.x-x,o.z-z)<(o.along||along?5.5:2.76)))continue
+    if(props.some(([u,b])=>parkedNear({x,z,a},u,b,.25)))continue
+    let ok=true
+    for(const s of [-1.45,0,1.45]){
+     const u=x+sin(a)*s,b=z-cos(a)*s
+     if(!sidewalk(u,b,1.1)||!outsideBuildings(u,b,1.23)){ok=false;break}
+    }
+    if(!ok)continue
+    bays.push({e,t,x,z,side,a,along,depth,half,parked:true,type:[4,1,3,0,5,4,2][bays.length%7],empty:bays.length%9===4})
+   }
+  }
+ }
+}
+streetParking()
+for(const bay of bays){
+ const {e,t,side,depth=5.15,half=1.43}=bay
+ const start=bay.depth?e.r+.14:3.34
+ bay.bounds=[t-half,t+half,start*side,(start+depth)*side]
 }
 // Both renderers use these same anchors. A signal can hang over a lane,
 // but its support must be on a curb outside every approach to the junction.
 const signals=[],lights=[],bollards=[],furniture=[]
+const forkLights=[[-274,117],[-260,112.6],[145,-268],[119,-269.6],[-231,-35],[-264,74]].filter(([x,z])=>sidewalk(x,z,.35))
+const busStop={x:198,z:326,dx:.955,dz:-.296}
 function makeStreets(){
  function space(u,b,r){
-  return !stationEntrances.some(([x,z])=>abs(x-u)<6+r&&abs(z-b)<2+r)&&sidewalk(u,b,r)&&!props.some(([x,z])=>(x-u)**2+(z-b)**2<(r+.38)**2)
+  return hypot(u-busStop.x,b-busStop.z)>3.6+r
+   &&!forkLights.some(([x,z])=>hypot(u-x,b-z)<r+.4)
+   &&!stationEntrances.some(([x,z])=>abs(x-u)<6+r&&abs(z-b)<2+r)
+   &&sidewalk(u,b,r)&&!props.some(([x,z])=>(x-u)**2+(z-b)**2<(r+.38)**2)
    &&!signals.some(s=>(s.x-u)**2+(s.z-b)**2<(r+.36)**2)
  }
  for(const e of edges){
@@ -304,11 +388,122 @@ function makeStreets(){
 }
 makeStreets()
 
+function createPalm(){
+ let state=431
+ const random=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
+ return asset(512,768,g=>{
+  g.fillStyle='#614a35';g.fillRect(247,190,18,578)
+  for(let i=0;i<110;i++){
+   g.fillStyle=i%2?'#35291f':'#a4845c'
+   g.fillRect(247,190+5.27*i,10+random()*10,1+random()*3)
+  }
+  for(let i=0;i<38;i++){
+   let a=i*2.4,r=95+random()*138,lift=50+random()*68
+   const point=t=>[256+cos(a)*r*t,188+sin(a)*r*t*.67-lift*4*t*(1-t)+55*t*t]
+   const draw=(p,q,width,col)=>{
+    g.strokeStyle=col;g.lineWidth=width;g.beginPath();g.moveTo(...p);g.lineTo(...q);g.stroke()
+   }
+   for(let j=0;j<55;j++){
+    let t=j/55,p=point(t),q=point(t+.022)
+    draw(p,q,3-t*2,'#7a7339')
+    for(let side of [-1,1]){
+     let sz=(1.1-t)*random()*32+5
+     draw(p,[p[0]+sz*(cos(a)-side*sin(a)),p[1]+sz*(1.2+side*cos(a))],2+random()*2,
+      ['#203b27','#41592c','#6d7933','#8a964b','#a8b760'][clamp(floor((185-p[1])/90+random()*2.7+1),0,4)])
+    }
+   }
+  }
+ })
+}
+const palmArt=createPalm()
+// The map simplifies some medians into asphalt. Only plant the portions
+// that still have an island, leaving junctions and crosswalks clear.
+const rails=[],plantings=[],streetObjects=[...lights,...signals,...bollards,...furniture]
+function clearGround(u,b,r){
+ return sidewalk(u,b,r)&&!forkLights.some(([x,z])=>hypot(x-u,z-b)<r+.18)&&!streetObjects.some(o=>hypot(o.x-u,o.z-b)<r+.4)
+}
+function median(x,z,u,b,kind){
+ const length=hypot(u-x,b-z),dx=(u-x)/length,dz=(b-z)/length
+ for(let i=1;i<length-1;i+=2){
+  const px=x+dx*i,pz=z+dz*i
+  if(kind==='hedge'){
+   if(clearGround(px,pz,.45))plantings.push([px,pz,'hedge'])
+  }else if([-1,0,1].every(s=>clearGround(px+s*dx,pz+s*dz,.08))){
+   rails.push({x:px,z:pz,dx,dz})
+  }
+ }
+}
+median(104,-270.6,148,-267.5)
+median(171,-258,241,-214.4)
+median(142,39.5,201,-51)
+median(202,-52,239,-102)
+median(203,171,213.6,203,'hedge')
+median(-248,12,-226,-45,'hedge')
+for(const [x,z] of [[-228,-42],[-235,-25],[-241,-9],[-251,24],[-261,58],[-268,90],
+ [112,-270],[136,-268.7],[157,-265],[188,-247.6],[218,-229],[-86,-163],[-84,-160],[-89,-164]]){
+ if(clearGround(x,z,.32))plantings.push([x,z,'palm'])
+}
+for(const e of physical){
+ if(!['יהודית','אביגיל','רות','תובל','אהליהב','הרי הגלעד','יצחק מודעי'].includes(e.name))continue
+ const kind=e.name==='הרי הגלעד'||e.name==='יצחק מודעי'?'hedge':'tree'
+ for(const side of [-1,1])for(let t=5;t<e.len-3;t+=kind==='hedge'?2:10){
+  const [u,b]=at(e,t,side*(e.r+(kind==='tree'?3.9:1.35)))
+  if(!clearGround(u,b,.6)||!outsideBuildings(u,b,1))continue
+  if(plantings.some(([x,z])=>hypot(u-x,b-z)<(kind==='hedge'?1.6:7)))continue
+  if(!props.some(([x,z])=>hypot(u-x,b-z)<(kind==='hedge'?1:5)))plantings.push([u,b,kind])
+ }
+}
+for(let i=0;i<9;i++)plantings.push([-86.7+5*cos(i*T/9),-162.5+5*sin(i*T/9),'cycad'])
+function streetscape(){
+ for(const [x,z] of forkLights)add(x,z,3,()=>{
+  const [p,q,d]=proj(x,0,z)
+  if(d<1||d>125)return
+  const s=F/d
+  line([[p,q],[p,q-7*s]],'#425454',max(1,.13*s))
+  for(const side of [-1,1])line([[p,q-7*s],[p+side*2.45*s,q-8.16*s]],'#536569',max(1,.14*s))
+ })
+ const {x:ux,z:uz,dx,dz}=busStop
+ add(ux,uz,4,()=>{
+  const p=(t,h,r)=>[ux+t*dx+r*dz,h,uz+t*dz-r*dx]
+  face([p(-2.8,2.6,1),p(2.8,2.6,1),p(2.8,2.6,-1),p(-2.8,2.6,-1)],'#393f46')
+  face([p(-2.7,0,-.9),p(2.7,0,-.9),p(2.7,2.6,-.9),p(-2.7,2.6,-.9)],'#5e879188')
+  for(const t of [-2.6,0,2.6])face([p(t,0,-.9),p(t+.1,0,-.9),p(t+.1,2.6,-.9),p(t,2.6,-.9)],'#354348')
+  face([p(2,2,.9),p(2.8,2,.9),p(2.8,2.58,.9),p(2,2.58,.9)],'#eaaa23')
+ })
+ for(const {x,z,span,paint,caption} of crossings){
+  if(hypot(X-x,Z-z)>200)continue
+  add(x,z,span,()=>{
+   for(const s of [-span,span]){
+    face([[x-.46,0,z+s],[x+.46,0,z+s],[x+.46,5.8,z+s],[x-.46,5.8,z+s]],paint)
+    face([[x,0,z+s-.31],[x,0,z+s+.31],[x,5.8,z+s+.31],[x,5.8,z+s-.31]],paint)
+   }
+   face([[x-1.6,5.5,z-span],[x+1.6,5.5,z-span],[x+1.6,5.5,z+span],[x-1.6,5.5,z+span]],paint)
+   const u=x+(X<x?-1.6:1.6)
+   face([[u,5.5,z-span],[u,5.5,z+span],[u,8.1,z+span],[u,8.1,z-span]],paint)
+   wall(u,z-8,u,z+8,5.87,8,sign(caption))
+  })
+ }
+ for(const {x,z,dx,dz} of rails)if(hypot(X-x,Z-z)<68){
+  const at=(t,h)=>[x+t*dx,h,z+t*dz]
+  for(const y of [.18,.88])face([at(-1,y),at(1,y),at(1,y+.07),at(-1,y+.07)],'#284a41')
+  for(let i=-1;i<1;i+=.25)face([at(i,0),at(i+.04,0),at(i+.04,.9),at(i,.9)],'#37544b')
+ }
+ for(const [u,b,kind] of plantings){
+  if(hypot(X-u,Z-b)>105)continue
+  add(u,b,3,()=>{
+   const [p,q,d]=proj(u,0,b)
+   if(d<.85)return
+   const h=kind==='hedge'?1.07:kind==='cycad'?1.8:kind==='palm'?10:8
+   const w=h<2?2.25:6
+   c.drawImage(kind==='palm'?palmArt:trees[2],p-w*.5*F/d,q-h*F/d,w*F/d,h*F/d)
+  })
+ }
+}
 function courts(){
- for(let {e,t,side,x,z} of bays){
+ for(let {e,bounds:[lo,hi,start,end],x,z} of bays){
   if(abs(z-Z)>100||abs(x-X)>100)continue
-  strip(e,t-1.43,t+1.43,side*3.34,side*8.49,'#ac998e')
-  strip(e,t-1.42,t-1.33,side*3.4,side*8.36,'#e5dfcd')
+  strip(e,lo,hi,start,end,'#ac998e')
+  strip(e,lo,lo+.09,start,end,'#e5dfcd')
  }
  // Project afternoon shadows onto the road and paving.
  c.beginPath()
@@ -403,7 +598,7 @@ function facades(){
    const img=facadeTexture(material,dist>105?min(24,2*round(cols/2)):cols,rows,style==='sapphire'?(index===18?0:1):k%3)
    wall(u,b,l,d,base,height,img,dark)
    if(!bottom&&dist<105){
-    wall(u,b,l,d,0,base,facadeTexture(awning||k%2?'shop':'lobby',clamp(round(len/4),1,14),1,k%4),dark)
+    wall(u,b,l,d,0,base,facadeTexture(w.use==='homes'||w.use==='offices'?'lobby':awning||k%2?'shop':'lobby',clamp(round(len/4),1,14),1,k%4),dark)
     if(label&&len>9){
      const s=min(.4,4/len)
      wall((u+l)/2-(l-u)*s,(b+d)/2-(d-b)*s,(u+l)/2+(l-u)*s,(b+d)/2+(d-b)*s,base-1,base,sign(label))
@@ -455,7 +650,7 @@ function cameraPose(){
 }
 function world(){
  rect(0,0,W,Y+3,grad(0,Y,'#67b3e3','#c1e0ee','#ffefd8'))
- queue=[];pavement();courts();roadside();stationView();square();guides();facades()
+ queue=[];pavement();courts();roadside();streetscape();stationView();square();guides();facades()
  for(let {e,t,x:u,z:b} of lights){
   if(hypot(X-u,Z-b)>88)continue
   add(u,b,4,()=>{
@@ -642,7 +837,7 @@ const baseMap=asset(2400,2400,g=>{
  for(const [x,z,,radius] of squares){
   g.fillStyle='#377562';g.beginPath();g.arc(x,z,radius,0,T);g.fill()
  }
- for(const [x,z] of props){
+ for(const [x,z] of [...props,...plantings]){
   g.fillStyle='#386756';g.beginPath();g.arc(x,z,1.65,0,T);g.fill()
  }
  g.beginPath()
@@ -668,6 +863,10 @@ const baseMap=asset(2400,2400,g=>{
    g.moveTo(...at(e,e.len-1.36,t));g.lineTo(...at(e,e.len+1.36,t))
   }
   g.stroke()
+ }
+ for(const {x,z,span} of crossings){
+  g.fillStyle='#273843';g.fillRect(x-2.4,z-span,4.8,span*2)
+  g.fillStyle='#9aaeb2';g.fillRect(x-1.6,z-span,3.2,span*2)
  }
  for(let e of physical)if(e.one&&e.len>16){
   g.save();g.translate(...at(e,e.len*.5));g.rotate(e.angle)
