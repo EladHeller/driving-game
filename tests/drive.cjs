@@ -73,6 +73,20 @@ groundPlan()
 const art=streetArt(),groups=streetGeometry(art)
 for(const key of ['old','home','office','glass','porch','cafe','lobby','service'])assert(art.tiles[art.panels[key]])
 assert(art.tiles.length<=256)
+// Each near tree needs real wood and leaves with depth on both axes.
+assert(art.forest.length>=props.length+plantings.length)
+const treeModels=new Set(art.forest.map(t=>t.near))
+assert(treeModels.size>=3&&treeModels.size<=8)
+for(const tree of art.forest)assert.equal(tree.far.used,96)
+for(const mesh of treeModels){
+ const layers=new Set(),xs=new Set(),zs=new Set()
+ for(let i=0;i<mesh.used;i+=24){
+  layers.add(mesh.bytes[i+22])
+  xs.add(mesh.pos[i/4]);zs.add(mesh.pos[i/4+2])
+ }
+ assert.deepEqual([...layers],[12,13])
+ assert(xs.size>200&&zs.size>200)
+}
 let bytes=0
 for(const g of groups){
  assert(g.used>0&&g.used%96===0)

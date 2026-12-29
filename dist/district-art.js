@@ -467,6 +467,89 @@ function streetGeometry(art){
    prism(p,-.07,.07,0,.74,-.07,.07,'#344450')
    prism(p,-.075,.075,.59,.67,-.075,.075,'#e9eadc')
  }
+ // Local coordinates in metres for a seven metre tree. Rotate and scale
+ // these shared meshes per planting instead of storing a forest of copies.
+ const forest=art.forest=[],models=new Map()
+ function model(type,img){
+  if(models.has(type))return models.get(type)
+  const near={used:0,tree:true,range:0},far={used:0,tree:true,range:0}
+  groups.set('tree'+type,near);groups.set('outline'+type,far)
+  batch=far
+  const palmTree=type==='palm'||type==='cycad',low=type==='hedge'
+  const r=low?7.4:type==='cycad'?4.6:palmTree?2.38:3.36
+  quad([-r,7,0],[r,7,0],[r,0,0],[-r,0,0],'#ffffef',4,img)
+  batch=near
+  let seed=8543+img*71
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const move=([x,y,z],a,r,h)=>[x+r*cos(a),y+h,z+r*sin(a)]
+  const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t)
+  const cross=([x,y,z],[u,v,w])=>[y*w-z*v,z*u-x*w,x*v-y*u]
+  const unit=p=>{const l=hypot(...p)||1;return p.map(v=>v/l)}
+  function wood(a,b,r,s,n=5){
+   const d=unit(b.map((v,i)=>v-a[i]))
+   const u=unit(cross(d,abs(d[0])<.9?[1,0,0]:[0,0,1])),v=cross(d,u)
+   const point=(p,w,j)=>p.map((x,i)=>x+w*(u[i]*cos(T*j/n)+v[i]*sin(T*j/n)))
+   for(let j=0;j<n;j++)quad(point(a,r,j),point(a,r,j+1),point(b,s,j+1),point(b,s,j),palmTree?'#8d7659':'#786450',12)
+  }
+  if(palmTree){
+   const cycad=type==='cycad',head=[.09,cycad?1.9:5.13,0]
+   wood([0,0,0],head,cycad?.68:.175,cycad?.52:.13,11)
+   if(!cycad)for(let j=0;j<34;j++){
+    const r=.18-j*.0013
+    wood(mix([0,0,0],head,j/34),mix([0,0,0],head,(j+1)/34),r,r+.019,9)
+   }
+   for(let j=0;j<25;j++){
+    const a=j*2.4+rand()*.29,len=(cycad?4.15:2.26)*(1-j*.023)*(.88+rand()*.24)
+    const lift=cycad?2.1+j*.16:1.02+j*.145+rand()*.51
+    const arc=t=>move(head,a,len*t,lift*t-2.45*t*t)
+    const color=j<4?'#827447':j<16?'#486337':'#7e923e'
+    for(let k=0;k<7;k++)wood(arc(k/7),arc((k+1)/7),.043-.005*k,.038-.005*k,3)
+    for(let i=2;i<31;i++)for(const side of [-1,1]){
+     const t=i/31,p=arc(t),w=(cycad?1:.48)*sin(PI*t)**.54
+     const q=move(p,a+side*1.12,w,-w*(.32+rand()*.7))
+     quad(p,arc(t+.041),move(q,a,.056,0),q,color,13)
+    }
+   }
+  }else{
+   const purple=img===leaf[2],spread=low?2.15:img===leaf[1]?.96:1.12
+   const joint=[.115,low?.3:1.94,-.06],top=[-.18,low?3.55:4.83,.18]
+   if(!low)wood([0,0,0],[.02,.42,0],.27,.176,10)
+   wood([.02,low?0:.39,0],joint,.18,.155,10)
+   wood(joint,top,.163,.055,8)
+   const greens=img===leaf[1]?['#25462c','#38552a','#526832','#708435','#96a343']:['#234332','#38562a','#526d32','#769238','#a7b449']
+   for(let j=0;j<15;j++){
+    const angle=j*2.4+rand()*.25,t=j/15
+    const start=mix(joint,top,t*.9)
+    const elbow=move(start,angle,spread*(.53+rand()*.42)*(1-t*.65),.68+rand()*.54)
+    const end=move(elbow,angle+.28,spread*(.95+rand()*.35)*(1-t**3),.55+rand()*.53)
+    wood(start,elbow,.093-t*.046,.059,6);wood(elbow,end,.062,.024)
+    for(let k=0;k<6;k++){
+     const dir=angle+k*2.4,base=mix(elbow,end,.42+rand()*.58)
+     const tip=move(base,dir,spread*(.48+rand()*.45),rand()*1.18-.13)
+     wood(base,tip,.031,.008,4)
+     for(let m=0;m<6;m++){
+      const a=dir+m*2.4,p=mix(base,tip,.56+rand()*.44)
+      const q=move(p,a,spread*(.25+rand()*.42),rand()*.69-.24)
+      wood(p,q,.011,.003,3)
+      for(let i=0;i<14;i++){
+       const origin=mix(p,q,i/14),b=a+(i%2?1:-1)*(.64+rand())
+       const size=.15+rand()*.17,mid=move(origin,b,size*.52,.045)
+       const light=clamp(floor((origin[1]-3)*.72+rand()*3-.6),0,4)
+       const tint=purple&&rand()<.17?'#b398d2':greens[light]
+       quad(origin,move(mid,b+PI/2,size*.31,.053*rand()),move(origin,b,size,.14*rand()-.12),move(mid,b-PI/2,size*.31,-.04),tint,13)
+      }
+     }
+    }
+   }
+  }
+  const shape={near,far}
+  models.set(type,shape)
+  return shape
+ }
+ function plant(u,b,h,type,img){
+  const angle=u*4.7+b*1.9
+  forest.push({u,b,h,cs:cos(angle),sn:sin(angle),...model(type,img)})
+ }
  const planting=[...props.map(([x,z])=>[x,z]),[-54,85],[-59,87],[-58,82],...plantings]
  for(let [u,b,kind] of planting){
   let tall=hypot(u+214,b-235)<3||random()<.15,h=tall?7.9+random()*3.2:5.1+random()*3.55
@@ -474,22 +557,16 @@ function streetGeometry(art){
    tall=kind==='palm'||kind==='cycad'
    h=kind==='cycad'?1.85:kind==='hedge'?1.16:kind==='palm'?10.3:8.4
   }
-  let width=h<2?2.45:h*(tall?.68:.96),img=tall?palm:leaf[floor(random()*leaf.length)]
-  group(u,b,169)
-  for(let j=0;j<2;j++){
-   let angle=j*PI/2+.47,p=axis(u,b,cos(angle),sin(angle)),r=width/2
-   quad(p(-r,h,0),p(r,h,0),p(r,0,0),p(-r,0,0),j===0?'#ffffdb':'#d7e3c5',4,img)
-  }
+  const img=tall?palm:leaf[floor(random()*leaf.length)]
+  const type=tall?kind==='cycad'?'cycad':'palm':kind==='hedge'?'hedge':img
+  plant(u,b,h,type,img)
   if(kind)continue
   group(u,b,55)
   let p=axis(u,b)
   if(sidewalk(u,b,1.16))prism(p,-.81,.81,0,.09,-.81,.81,'#6b634f')
   if(random()>.57&&sidewalk(u,b,1.18)){
    prism(p,-.82,.82,.06,.46,-.82,.82,'#aba290')
-   for(let j=0;j<2;j++){
-    let q=axis(u,b,cos(j*1.57),sin(j*1.57))
-    quad(q(-1,1.16,0),q(1,1.16,0),q(1,.29,0),q(-1,.29,0),white,4,leaf[1])
-   }
+   plant(u,b,1.18,'hedge',leaf[1])
   }
  }
  return [...groups.values()].filter(g=>g.used)

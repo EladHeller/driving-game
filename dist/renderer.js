@@ -112,6 +112,30 @@ function createStreetView(canvas3d){
   }
   return models[m.id]
  }
+ // The same VBO and indices serve both passes. Only the tree transform
+ // and transition coverage change between instances.
+ function drawTrees(program,cs,sn,focal,range){
+  const depth=program===shadow
+  for(const {u,b,h,near,far,cs:rx,sn:rz} of art.forest){
+   const dx=u-(depth?sx:X),dz=b-(depth?sz:Z),d=sn*dx-cs*dz
+   if(abs(dx)>range||abs(dz)>range)continue
+   if(!depth&&(d< -6||abs(dx*cs+dz*sn)*focal>d+6*(1+focal)))continue
+   const dist=hypot(dx,dz)
+   if(dist>range)continue
+   const limit=h<2?13:37
+   const cover=clamp((limit-dist)/(h<2?4:11),0,1)
+   gl.uniform4f(program.treePose,u,b,h/7,cover)
+   if(cover>0){
+    gl.uniform2f(program.treeAxis,rx,rz)
+    gl.drawElements(G.TRIANGLES,near.count,G.UNSIGNED_INT,near.start)
+   }
+   if(cover<1&&(!depth||!cover)){
+    gl.uniform2f(program.treeAxis,depth?.837:-dz/dist,depth?.547:dx/dist)
+    gl.drawElements(G.TRIANGLES,far.count,G.UNSIGNED_INT,far.start)
+   }
+  }
+  gl.uniform4f(program.treePose,0,0,0,0)
+ }
  let sx=Infinity,sz=Infinity
  function shadows(){
   if(abs(X-sx)<21&&abs(Z-sz)<21)return
@@ -125,9 +149,11 @@ function createStreetView(canvas3d){
   gl.clear(G.DEPTH_BUFFER_BIT)
   gl.bindVertexArray(city)
   for(const g of groups){
+   if(g.tree)continue
    if(g.range<400&&(abs(sx-g.x)>183||abs(sz-g.z)>183))continue
    gl.drawElements(G.TRIANGLES,g.count,G.UNSIGNED_INT,g.start)
   }
+  drawTrees(shadow,0,0,0,156)
   gl.bindFramebuffer(G.FRAMEBUFFER,null)
  }
  const overlay=new Float32Array(4096*13)
@@ -188,10 +214,12 @@ function createStreetView(canvas3d){
   gl.bindVertexArray(city)
   const span=Math.sqrt(1+focalX*focalX)*55
   for(const g of groups){
+   if(g.tree)continue
    const dx=g.x-X,dz=g.z-Z,d=sn*dx-cs*dz
    if(d< -55||d>(mirror?115:g.range)+44||abs(dx*cs+dz*sn)*focalX>d+span)continue
    gl.drawElements(G.TRIANGLES,g.count,G.UNSIGNED_INT,g.start)
   }
+  drawTrees(scene,cs,sn,focalX,mirror?110:170)
   gl.uniform1i(scene.packedUV,0)
   landscape()
   const visible=[]

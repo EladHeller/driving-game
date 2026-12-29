@@ -13,6 +13,8 @@ uniform vec4 lens; // horizontal scale, vertical scale, horizon, mirror sign
 uniform vec2 heading;
 uniform vec2 shadowCenter;
 uniform vec4 car;
+uniform vec2 treeAxis;
+uniform highp vec4 treePose;
 uniform bool vehicle,packedUV;
 uniform float lampHeight;
 uniform bool shadowPass;
@@ -24,6 +26,12 @@ vec3 sunProjection(vec3 p){
 }
 void main(){
  P=position; N=normal; uv=packedUV?tex/1024.:tex; mat=surface; tint=color; body=position;
+ if(treePose.z>0.){
+   mat2 basis=mat2(treeAxis,vec2(-treeAxis.y,treeAxis.x));
+   P*=treePose.z;
+   P.xz=basis*P.xz+treePose.xy;
+   N.xz=basis*N.xz;
+ }
  if(vehicle){
    mat=vec2(9,lampHeight); tint=vec3(1);uv/=1024.;
    mat2 rot=mat2(car.z,car.w,-car.w,car.z);
@@ -45,6 +53,7 @@ void main(){
  if(mat.x==4. && texture(tiles,vec3(uv,mat.y)).a<.48)discard;
 }`
 const cityFragment = `#version 300 es
+uniform highp vec4 treePose;
 precision highp float;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
@@ -100,6 +109,11 @@ vec3 glazing(vec3 reflection){
 }
 void main(){
  int kind=int(mat.x+.5);
+ // Complementary dither masks keep depth writes opaque through the LOD change.
+ if(treePose.z>0. && treePose.w>0. && treePose.w<1.){
+   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+   if((mask<treePose.w)==(kind==4))discard;
+ }
  vec3 ray=normalize(P-camera);
  if(kind==10){result=vec4(sky(ray),1);return;}
  float dist=length(P-camera);
@@ -178,6 +192,16 @@ void main(){
        if(back&&braking>.5){result=vec4(1.,.17,.036,1.);return;}
      }
    }
+ }else if(kind==12){
+   vec2 bark=vec2((body.x+body.z)*2.4,body.y*.32);
+   base*=.74+.38*texture(grain,bark).g+.22*texture(grain,bark*.39).r;
+   float grooves=sin(38.*atan(body.z,body.x)+2.*sin(body.y*4.+body.x*17.));
+   base*=.95+.09*grooves+.13*texture(grain,bark*3.).g;
+   ao=.59+.41*smoothstep(0.,.63,P.y);
+ }else if(kind==13){
+   diffuse=(.29+.61*abs(dot(n,sun)))*sh;
+   ao=.72+.28*smoothstep(2.7,6.6,body.y);
+   base*=.81+.29*uv.x+.11*uv.y;
  }else if(kind==11){
    float t=mod(clockTime+mat.y,20.);
    float activeLamp=t<7.?2.:t<8.5?1.:0.;
