@@ -1,9 +1,9 @@
 const html=require('fs').readFileSync('dist/index.html','utf8')
 const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1])
-require('node:assert/strict')(scripts.length>=9&&scripts.every(s=>s.endsWith('?v=trees-3')))
+require('node:assert/strict')(scripts.length>=9&&scripts.every(s=>s.endsWith('?v=sport-4')))
 // Exercise the actual steering and braking logic on all three routes, with rendering stubbed out.
 const fs=require('fs'),vm=require('vm')
-let el=new Proxy({style:{},getContext(){return el}},{get:(t,k)=>k in t?t[k]:()=>el})
+let el=new Proxy({style:{},classList:{toggle(){}},getContext(){return el}},{get:(t,k)=>k in t?t[k]:()=>el})
 let env={assert:require('node:assert/strict'),console,innerWidth:1280,innerHeight:800,devicePixelRatio:1,document:{getElementById:()=>el,querySelectorAll:()=>[],createElement:()=>el},onblur:null,onresize:null,onkeydown:null,onkeyup:null,requestAnimationFrame(){},window:{}}
 vm.runInNewContext(['fleet','district','roads','architecture','district-art','traffic','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
 assert.equal(new Set(district.blocks.map(b=>architecture(...b).site).filter(Boolean)).size,12)
@@ -250,4 +250,43 @@ console.log('Max change in 50 ms',peakYaw*180/PI,'degrees,',peakDistance,'metres
 assert(peakYaw<.055&&peakDistance<.53)
 console.log('vehicles moving',cars.filter(o=>o.v>1).length,cars.length)
 assert(cars.filter(o=>o.v>1).length>cars.length*.25)
+// Sport uses the same visible roads, with a bounded shoulder and non-fatal impacts.
+restart(0);toggleSport()
+assert(sport&&mode===-1)
+cars=[];keys={ArrowUp:true}
+const straight=edges[104]
+;[x,z]=at(straight,0);a=straight.angle;loc=match(x,z,a)
+for(let i=0;i<480;i++)drivePlayer(.016)
+assert.equal(v,200/3.6);assert.equal(personalBest,200)
+assert(rpm<8000)
+restart(-1,true);cars=[]
+v=20;keys={ArrowRight:true,Space:true}
+for(let i=0;i<14;i++)drivePlayer(.016)
+assert(drift>.2&&v<20)
+keys={}
+for(let i=0;i<48;i++)drivePlayer(.016)
+assert(abs(drift)<.03)
+restart(-1,true);cars=[]
+;[x,z]=at(testCurb,75,1.3)
+a=Math.atan2(testCurb.dx,-testCurb.dz)-PI/2
+v=20;loc=match(x,z,a)
+for(let i=0;i<10;i++)drivePlayer(.016)
+assert(onPaving&&clearance()<0&&v<19)
+for(let i=0;i<20;i++)drivePlayer(.016)
+assert(clearance()>=-2.81&&abs(v)<1)
+keys={ArrowUp:true,ArrowRight:true}
+for(let i=0;i<160;i++)drivePlayer(.016)
+assert(v>2&&gear===1)
+restart(-1,true);running=true
+const targetCar=cars[0]
+cars=[targetCar]
+;[x,z]=[targetCar.x-4.2*sin(targetCar.a),targetCar.z+4.2*cos(targetCar.a)]
+a=targetCar.a;v=200/3.6;loc=match(x,z,a)
+tick(.016)
+assert(running&&targetCar.bump&&v>0&&v<45)
+for(let i=0;i<20;i++)tick(.016)
+assert(running&&!collision(targetCar))
+toggleSport()
+assert(!sport&&mode===0&&drift===0&&!onPaving)
+console.log('Sport passed 200 km/h, drift, shoulder recovery, high-speed traffic impact and exit')
 `,env)

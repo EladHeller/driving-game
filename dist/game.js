@@ -266,7 +266,7 @@ for(let e of physical){
 const curbBands=new Map()
 for(const k of kerbs){
  const end=k.z+k.len*k.dz
- for(let row=floor((min(k.z,end)-2)/10);row<=floor((max(k.z,end)+2)/10);row++){
+ for(let row=floor((min(k.z,end)-4)/10);row<=floor((max(k.z,end)+4)/10);row++){
   if(!curbBands.has(row))curbBands.set(row,[])
   curbBands.get(row).push(k)
  }
@@ -843,7 +843,7 @@ function cockpit(){
   circle(p,y,77,'#070a10');circle(p,y,74,glow)
   arc(p,y,73,0,T,3,grad(-230,-80,'#d3dae2','#3c464f','#838e99','#283540'))
   arc(p,y,65,2.42,7,3,'#324752')
-  arc(p,y,65,2.42,angle,3.5,'#67f4d5')
+  arc(p,y,65,2.42,angle,3.5,sport?'#ff9151':'#67f4d5')
   for(let i=0;i<=40;i++){
    const A=2.42+i*4.58/40
    const at=r=>[p+cos(A)*r,y+sin(A)*r]
@@ -854,7 +854,7 @@ function cockpit(){
   line([[p,y],[p+cos(angle)*61,y+sin(angle)*61]],'#ff623c',3.6)
   circle(p,y,8,'#778896');circle(p,y,6,'#19232b')
  }
- dial(-121,rpm/1000,8,'×1000');dial(121,speed,160,'km/h')
+ dial(-121,rpm/1000,8,'×1000');dial(121,speed,sport?200:160,'km/h')
  txt(speed,0,-166,50,'white',600);txt('km/h',0,-133,13,'#c0d0de')
  rect(-15,-228,30,27,'#144641',6);txt(gear>0?'D':'R',0,-214,18,'#7effd7')
  c.translate(0,-42);c.rotate(steer*6.8)
@@ -1004,9 +1004,9 @@ function hud(){
 
  let {turn,dist,path}=nav,wrong=cos(loc.e.angle-a)<-.62
  let near=!free&&arrived()
- $('turn').textContent=free?'◇':near?'⚑':wrong?'↶':!turn?'⚑':turn.exit?'⟲':turn.angle>0?'↱':'↰'
+ $('turn').textContent=sport?'S':free?'◇':near?'⚑':wrong?'↶':!turn?'⚑':turn.exit?'⟲':turn.angle>0?'↱':'↰'
  $('distance').textContent=free?loc.e.name||'מתחם הבורסה':near?'עצור ביעד':wrong?'הסתובב':turn&&turn.start<8?(turn.exit?'בכיכר':turn.angle>0?'פנה ימינה':'פנה שמאלה'):round(turn?.start??dist)+' מ׳'
- $('road').textContent=free?'רמת גן':wrong?'נגד כיוון הנסיעה':turn?.exit?'יציאה '+turn.exit+' · '+turn.name:turn?.name||titles[mode]
+ $('road').textContent=sport?(abs(drift)>.13?'דריפט':onPaving?'מדרכה':'ספורט · שיא '+personalBest+' קמ״ש'):free?'רמת גן':wrong?'נגד כיוון הנסיעה':turn?.exit?'יציאה '+turn.exit+' · '+turn.name:turn?.name||titles[mode]
  let w=large?min(W*.93,H*1.15):min(W*.28,H*.31,320),r=large?min(H*.91,w*1.41):w*.72,P=large?(W-w)/2:W*.023,Q=large?(H-r)/2:H-r-(window.matchMedia?.('(pointer:coarse)').matches?max(H*.08,76*W/innerWidth):H*.04)
  if(large)rect(0,0,W,H,'#0a1722')
  if(!large&&H>W)Q=min(Q,H-W*.39-r)
@@ -1195,7 +1195,7 @@ function horn(){
 function volume(){
  if(!running)syncSong()
  if(!audio)return
- let t=audio.currentTime,speed=abs(v),gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS||keys.Space
+ let t=audio.currentTime,speed=min(abs(v),sport?32:21),gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS||keys.Space
  const set=(p,val,tau=.08)=>p.setTargetAtTime(val,t,tau)
  set(fx.gain,mute?0:1,.012)
  let shift=ratio
@@ -1227,7 +1227,7 @@ function begin(){if(!graphicsReady||$('menu').open||large||showroom.open||!meshe
 function graphicsStatus(){
  $('graphics').hidden=!streetView||!paused
  $('graphics').textContent=lightMode?'מעבר לתלת־ממד':'מעבר לתצוגה קלה'
- $('build').textContent='v3 · '+(!graphicsReady?'…':streetView&&!lightMode?'WebGL':'Canvas')
+ $('build').textContent='v4 · '+(!graphicsReady?'…':streetView&&!lightMode?'WebGL':'Canvas')
 }
 $('graphics').onclick=()=>{
  if(!streetView||!paused)return
@@ -1238,19 +1238,24 @@ function menu(title,message,kind){
  running=false;keys={};volume();paused=kind===0;won=kind===1
  $('heading').textContent=title;$('msg').innerHTML=message
  $('go').textContent=paused?'המשך':won?'המשימה הבאה':'נסה שוב'
+ $('sport').textContent=sport?'חזרה למשימות':'מצב ספורט · P'
+ $('free').hidden=sport
  $('reset').hidden=!paused;$('free').textContent=mode<0?'חזרה למשימות':'נהיגה חופשית'
  graphicsStatus()
  $('menu').showModal()
 }
-function restart(n){
+function restart(n,sportDrive=false){
+ sport=sportDrive;drift=0;onPaving=false;personalBest=0
+ $('slide').hidden=!sport
+ $('nav').classList.toggle('sport',sport)
  $('menu').close();mode=n;goal=targets[max(n,0)];origin();v=steer=time=look=throttle=pedal=pitch=lateralG=ratio=oldShift=0;rpm=820;gear=1;keys={};large=false;started=running=false;notice=0
- traffic();$('tip').innerHTML=n<0?'<kbd>↑</kbd> נהיגה חופשית':'<kbd>↑</kbd> התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
+ traffic();$('tip').innerHTML=sport?'<kbd>↑</kbd> ספורט · רווח ופנייה לדריפט':n<0?'<kbd>↑</kbd> נהיגה חופשית':'<kbd>↑</kbd> התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
 }
 $('go').onclick=()=>{if(paused){$('menu').close();if(started)begin()}else restart(won?(mode+1)%3:mode)}
-$('reset').onclick=()=>restart(mode)
+$('reset').onclick=()=>restart(mode,sport)
 $('free').onclick=()=>restart(mode<0?0:-1)
 $('menu').oncancel=e=>{e.preventDefault();if(paused)$('go').click()}
-$('pause').onclick=()=>{if(large)$('map').click();menu('הפסקה','הגע ליעד המסומן ועצור בשטח הירוק בלי להתנגש במכוניות.<br><br>חצים או WASD לנהיגה ולבלימה<br>R להחלפת כיוון בעמידה · רווח לבלם יד<br>H לצפירה · Q ו־E למבט לצדדים · M למפה מלאה<br>אפשר לגרור ולהגדיל את המפה. הרחובות הבהירים פתוחים לנהיגה.<br>Esc להשהיה או להמשך',0)}
+$('pause').onclick=()=>{if(large)$('map').click();menu('הפסקה',(sport?'ספורט · נהיגה חופשית עד 200 קמ״ש<br>רווח תוך כדי פנייה לדריפט. התנגשויות מאטות אותך.':'הגע ליעד המסומן ועצור בשטח הירוק בלי להתנגש במכוניות.')+'<br><br>חצים או WASD לנהיגה ולבלימה<br>R להחלפת כיוון בעמידה · רווח לבלם יד<br>H לצפירה · Q ו־E למבט לצדדים · M למפה מלאה<br>אפשר לגרור ולהגדיל את המפה. הרחובות הבהירים פתוחים לנהיגה.<br>Esc להשהיה או להמשך',0)}
 $('map').onclick=()=>{large=!large;zoom=1;centerX=-70;centerZ=-20
  document.body.classList.toggle('explore',large);keys={};running=started&&!large;syncSong();volume();$('tip').style.visibility=large?'hidden':'';draw()}
 function zoomBy(factor,offsetX=0,offsetZ=0){
@@ -1288,6 +1293,7 @@ onkeydown=e=>{
  if(e.code==='KeyM'||large&&e.code==='Escape')return $('map').click()
  if(e.code==='Escape'){e.preventDefault();return $('pause').click()}
  if(large)return
+ if(e.code==='KeyP')return toggleSport()
  if(e.code==='KeyH'){begin();horn();return}
  if(e.code==='KeyR')return reverse()
  if(/^(Arrow|Key[WASDQE]|Space)/.test(e.code)){keys[e.code]=true;begin()}
@@ -1310,6 +1316,74 @@ function collision(o){
  }
  return true
 }
+// Sport is free drive with its own handling. Keep the normal curb solver intact.
+let sport=false,drift=0,onPaving=false,personalBest=0
+function toggleSport(){restart(sport?0:-1,!sport)}
+$('sport').onclick=toggleSport
+function sportSurface(u,b){
+ // Use the visible asphalt boundary, including the gaps between lane buffers.
+ let asphalt=false,d2=2.8**2,edge
+ for(const k of curbBands.get(floor(b/10))||[]){
+  const dx=u-k.x,dz=b-k.z
+  if((k.z>b)!==(k.z+k.dz*k.len>b)&&dx<dz*k.dx/k.dz)asphalt=!asphalt
+  const t=clamp(dx*k.dx+dz*k.dz,0,k.len)
+  const dist=(dx-t*k.dx)**2+(dz-t*k.dz)**2
+  if(dist<d2){d2=dist;edge=k}
+ }
+ if(asphalt)return 0
+ if(!edge||!outsideBuildings(u,b,1.15)||bays.some(o=>!o.empty&&parkedNear(o,u,b,.75)))return -1
+ return 1
+}
+function sportMove(dx,dz){
+ const count=Math.ceil(hypot(dx,dz)/.32)
+ for(let i=0;i<count;i++){
+  const u=x+dx/count,b=z+dz/count,surface=sportSurface(u,b)
+  if(surface<0){
+   // Follow the nearest curb at the edge of the playable strip.
+   let best=Infinity,tangent
+   for(const k of curbBands.get(floor(z/10))||[]){
+    const t=clamp((x-k.x)*k.dx+(z-k.z)*k.dz,0,k.len)
+    const d=(x-k.x-t*k.dx)**2+(z-k.z-t*k.dz)**2
+    if(d<best){best=d;tangent=k}
+   }
+   let nx,nz
+   if(tangent){
+    nx=-tangent.dz;nz=tangent.dx
+    if(nx*dx+nz*dz>0){nx=-nx;nz=-nz}
+    const slide=(dx*tangent.dx+dz*tangent.dz)/count
+    const px=x+slide*tangent.dx,pz=z+slide*tangent.dz
+    if(abs(slide)>.001&&sportSurface(px,pz)>=0){
+     x=px;z=pz;return {nx,nz}
+    }
+   }
+   // A parked car or wall can block the tangent as well.
+   return {nx:-dx/hypot(dx,dz),nz:-dz/hypot(dx,dz)}
+  }
+  if(surface&&!onPaving)hit(95,.12,.12,true)
+  onPaving=!!surface;x=u;z=b
+ }
+}
+function sportContact(o,dt){
+ // place() has just evaluated the traffic path. Apply a temporary deflection
+ // relative to that path, then let the car settle back into its lane.
+ if(o.bump){
+  const p=o.bump
+  p.age+=dt
+  const weight=(1-Math.exp(-18*p.age))*Math.exp(-1.55*p.age)
+  o.x+=p.dx*weight;o.z+=p.dz*weight;o.a+=p.spin*weight
+  if(p.age>3)delete o.bump
+ }
+ if(!collision(o)||o.bump?.age<.85)return
+ const side=(o.x-x)*cos(a)+(o.z-z)*sin(a)>=0?1:-1
+ const force=clamp(hypot(v*sin(a)-o.v*sin(o.a),v*cos(a)-o.v*cos(o.a))/32,.18,1)
+ impact(o)
+ const push=side*(1.6+force*1.8)
+ o.bump={age:0,dx:push*cos(a)+gear*force*sin(a),dz:push*sin(a)-gear*force*cos(a),spin:side*force*.85}
+ o.v*=.62
+ v*=.84-.26*force
+ a-=side*gear*(.036+.09*force)
+ sportMove(-side*.32*cos(a),-side*.32*sin(a))
+}
 // Kinematic bicycle model at the centre of the car. SI units throughout.
 // Pedal pressure and wheel angle are continuous even with binary keyboard input.
 let throttle=0,pedal=0,lateralG=0,pitch=0,rpm=820,ratio=0
@@ -1317,28 +1391,31 @@ function settle(value,target,rate,dt){
  return value+(target-value)*(1-Math.exp(-rate*dt))
 }
 function drivePlayer(dt){
- const brake=keys.ArrowDown||keys.KeyS||keys.Space
+ const sliding=sport&&gear>0&&keys.Space&&v>6&&(keys.ArrowLeft||keys.ArrowRight||keys.KeyA||keys.KeyD)
+ const brake=keys.ArrowDown||keys.KeyS||(keys.Space&&!sliding)
  const gas=!brake&&(keys.ArrowUp||keys.KeyW)
  const dir=Number(!!(keys.ArrowRight||keys.KeyD))-Number(!!(keys.ArrowLeft||keys.KeyA))
  const speed=abs(v),wheelbase=2.68
  throttle=settle(throttle,gas?1:0,gas?6:13,dt)
  pedal=settle(pedal,brake?1:0,brake?13:19,dt)
  const resistance=.32+.019*speed+.0022*speed*speed
- const thrust=gear>0?3.95/(1+.039*speed):2.9
- const acc=thrust*throttle-resistance-pedal*(keys.Space?9.4:7.1)
- const nextSpeed=clamp(speed+acc*dt,0,gear>0?21:5)
+ const thrust=gear<0?2.9:sport?14.8-.064*speed:3.95/(1+.039*speed)
+ const acc=thrust*throttle-resistance-pedal*(sport?19:keys.Space?9.4:7.1)-(sliding?8:0)-(sport&&onPaving?speed*1.12:0)
+ const nextSpeed=clamp(speed+acc*dt,0,gear<0?5:sport?200/3.6:21)
  // Limit lateral acceleration at speed, while keeping full lock for parking.
- const lock=min(.595,Math.atan(wheelbase*6.25/max(1,speed*speed)))
- const rate=dir===0?9:dir*steer<0?9.5:4.8
+ const lock=min(.595,Math.atan(wheelbase*(sport?(sliding?29:15):6.25)/max(1,speed*speed)))
+ const rate=sport?9:dir===0?9:dir*steer<0?9.5:4.8
  steer=settle(steer,dir*lock,rate,dt)
  if(abs(steer)<.0001)steer=0
  const tan=Math.tan(steer),slip=Math.atan(.46*tan)
  const travel=gear*(speed+nextSpeed)*.5*dt
  const yaw=travel*cos(slip)*tan/wheelbase
- const direction=a+.5*yaw+slip
- const contact=moveAlongCurbs(sin(direction)*travel,-cos(direction)*travel)
+ if(sport)drift=settle(drift,sliding?dir*min(.65,speed*.024):0,sliding?5:4.6,dt)
+ const direction=a+.5*yaw+slip-drift
+ const contact=(sport?sportMove:moveAlongCurbs)(sin(direction)*travel,-cos(direction)*travel)
  a+=yaw
  v=gear*nextSpeed
+ if(sport)personalBest=max(personalBest,round(abs(v)*3.6))
  if(contact){
   const {nx,nz}=contact
   const inward=clamp(gear*(nz*cos(direction)-nx*sin(direction)),0,1)
@@ -1349,6 +1426,7 @@ function drivePlayer(dt){
   const turn=assisted?dir*gear:abs(side)>.08?Math.sign(side):0
   a+=turn*min(Math.asin(inward),dt*(assisted?1.65:.95))
   v*=Math.exp(-dt*8*inward**2)
+  if(sport)drift=0
   if(inward>.97)v=dir?gear*min(abs(v),.5):0
   if(speed*inward>1.2&&time>=notice){
    hit(104,.13,.07,true);notice=time+.85
@@ -1360,6 +1438,13 @@ function drivePlayer(dt){
  lateralG=settle(lateralG,clamp(v*yaw/(dt*9.81),-.72,.72),6,dt)
  pitch=settle(pitch,clamp(gear*(abs(v)-speed)/dt,-7,4),5,dt)
  const actualSpeed=abs(v)
+ if(sport&&gear>0){
+  const shifts=[12,21,31,42,51]
+  if(actualSpeed>shifts[ratio])ratio++
+  else if(ratio&&actualSpeed<shifts[ratio-1]-3)ratio--
+  rpm=settle(rpm,850+actualSpeed*[445,267,185,139,114,102][ratio]+throttle*520,10,dt)
+  return
+ }
  if(gear<0)ratio=0
  else if(ratio<2&&actualSpeed>[7.6,14][ratio])ratio++
  else if(ratio>0&&actualSpeed<[0,6,11.8][ratio])ratio--
@@ -1369,7 +1454,8 @@ function tick(dt){
  time+=dt
  drivePlayer(dt)
  driveAI(dt)
- let crash=cars.find(collision);if(crash){impact(crash);menu('התנגשת ברכב','הנסיעה הסתיימה אחרי '+round(time)+' שניות. נסה לשמור מרחק ולבלום לפני הצומת.',2);return}
+ if(sport)for(const o of cars)sportContact(o,dt)
+ let crash=!sport&&cars.find(collision);if(crash){impact(crash);menu('התנגשת ברכב','הנסיעה הסתיימה אחרי '+round(time)+' שניות. נסה לשמור מרחק ולבלום לפני הצומת.',2);return}
  let near=mode>=0&&arrived()
  if(near&&abs(v)<.45){menu('הגעת ליעד!',titles[mode]+' · '+round(time)+' שניות ללא התנגשות.<br>היעד הבא הוא '+titles[(mode+1)%3],1);return}
  $('tip').style.display=near||time<notice?'flex':'none'

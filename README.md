@@ -27,6 +27,10 @@ The streetscape combines procedural models with three local AI-generated WebP te
 
 From the repository root, run `python3 -m http.server 8000 --directory dist` and open http://localhost:8000. Use HTTP so the browser can load the vehicle meshes. The game runs directly from the static files in `dist/`.
 
+## Sport mode
+
+Press **P** or choose **מצב ספורט** in the pause menu to start a fresh free drive. Accelerate up to 200 km/h and hold Space while steering to drift. On touchscreens, use the drift button with a steering arrow. Traffic collisions slow and deflect both vehicles without ending the drive. Up to 2.8 metres of clear pavement beyond the curb is accessible at reduced speed. Buildings and occupied parking spaces still block the car. The orange dashboard shows the top speed of this drive. Press P again to restart the first standard mission.
+
 ## Controls
 
 - Arrow keys or WASD to accelerate, brake and steer
