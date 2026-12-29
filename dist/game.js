@@ -743,7 +743,7 @@ function world(){
   add(u,b,4,()=>c.drawImage(tree,p-w*.5*s,q-h*s,w*s,h*s))
  }
  for(let car of bays)if(!car.empty&&hypot(X-car.x,Z-car.z)<86)add(car.x,car.z,3,()=>vehicle(car))
- for(let car of cars)add(car.x,car.z,3,()=>vehicle(car))
+ for(let car of cars.concat(patrols))add(car.x,car.z,3,()=>vehicle(car))
  marker()
  queue.sort((a,b)=>b[0]-a[0]);for(let [,fn] of queue)fn()
 }
@@ -761,6 +761,7 @@ function vehicle(o){
  }),['#10182730','#08101c66','#060b13a0'][i])
  }
  projectCar(c,model,l,d,angle,F,W/2,Y,eye,o.brake,640,W,o.parked,indicator(o))
+ if(o.police)patrolBar(l,d,F,W/2,Y,eye,model.height)
 }
 function marker(){
  if(mode<0)return
@@ -1007,6 +1008,13 @@ function hud(){
  $('turn').textContent=sport?'S':free?'◇':near?'⚑':wrong?'↶':!turn?'⚑':turn.exit?'⟲':turn.angle>0?'↱':'↰'
  $('distance').textContent=free?loc.e.name||'מתחם הבורסה':near?'עצור ביעד':wrong?'הסתובב':turn&&turn.start<8?(turn.exit?'בכיכר':turn.angle>0?'פנה ימינה':'פנה שמאלה'):round(turn?.start??dist)+' מ׳'
  $('road').textContent=sport?(abs(drift)>.13?'דריפט':onPaving?'מדרכה':'ספורט · שיא '+personalBest+' קמ״ש'):free?'רמת גן':wrong?'נגד כיוון הנסיעה':turn?.exit?'יציאה '+turn.exit+' · '+turn.name:turn?.name||titles[mode]
+ if(chase){
+  $('turn').textContent=chase.heat
+  $('distance').textContent='★'.repeat(chase.heat)+'☆'.repeat(5-chase.heat)
+  $('road').textContent=chase.pinned?'תפיסה בעוד '+(3-chase.pinned).toFixed(1)+' ש׳':chase.lost?'בריחה בעוד '+(15-chase.lost).toFixed(1)+' ש׳':'במרדף · '+floor(time)+' ש׳'
+  $('meter').style.width=100*clamp(chase.pinned/3+chase.lost/15,0,1)+'%'
+  $('meter').style.background=chase.pinned?'#ff465e':'#51f2c7'
+ }
  let w=large?min(W*.93,H*1.15):min(W*.28,H*.31,320),r=large?min(H*.91,w*1.41):w*.72,P=large?(W-w)/2:W*.023,Q=large?(H-r)/2:H-r-(window.matchMedia?.('(pointer:coarse)').matches?max(H*.08,76*W/innerWidth):H*.04)
  if(large)rect(0,0,W,H,'#0a1722')
  if(!large&&H>W)Q=min(Q,H-W*.39-r)
@@ -1034,12 +1042,16 @@ function hud(){
   used.push([px,py,40,23]);c.save();c.translate(u,b);let t=wrap(ang-(large?0:a));c.rotate(ang+(abs(t)>PI/2?PI:0));c.scale(1/scale,1/scale)
   c.font='bold '+(large?14:12)+'px Arial';c.textAlign='center';c.textBaseline='middle';c.lineWidth=3;c.strokeStyle='#102331';c.strokeText(name,0,-10);c.fillStyle='#ebf5fb';c.fillText(name,0,-10);c.restore()
  }
+ for(const o of patrols){
+  circle(o.x,o.z,7/scale,'white')
+  circle(o.x,o.z,5.4/scale,sin(time*16)>0?'#ff2645':'#0052f3')
+ }
  if(!free){circle(...goal,10/scale,'white');circle(...goal,7/scale,'#00ad80')}
  c.translate(x,z);c.rotate(a);c.scale(1/scale,1/scale)
  poly([[0,-15],[-11,11],[0,7],[11,11]],'#fff');poly([[0,-10],[-7,8],[0,4],[7,8]],'#298cf6');c.restore()
  const compact=!large&&w<160
  rect(0,r-(compact?20:31),w,compact?20:31,'#0c1824ed')
- txt(free?'רמת גן':(compact?'':titles[mode]+'  ·  ')+round(dist)+' מ׳',w*.5,r-(compact?10:15),compact?11:min(15,w/13))
+ txt(chase?'ניידות · '+patrols.length:free?'רמת גן':(compact?'':titles[mode]+'  ·  ')+round(dist)+' מ׳',w*.5,r-(compact?10:15),compact?11:min(15,w/13))
  if(large){rect(0,0,w,34,'#0c1824ec');txt('מתחם הבורסה  ·  רמת גן',w/2,17,17);txt('↑ N',25,17,14,'#65f4cb')
  if(w>550)txt('רחובות לנהיגה בכחול בהיר',w-99,17,13,'#bdd7e7')
  if(w>450){let m=scale>2?25:100;line([[18,r-12],[18+m*scale,r-12]],'#fff',2);txt(m+' מ׳',18+m*scale/2,r-22,11)}}
@@ -1058,8 +1070,8 @@ function rear(){
  rect(-width/2,0,width,height,'#acaea8')
  for(let e of physical)if(near(e,62))plane([at(e,-.6,-e.r),at(e,e.len+.6,-e.r),at(e,e.len+.6,e.r),at(e,-.6,e.r)].map(([x,z])=>[x,0,z]),'#515962')
  for(let {u,b,l,d,height,bottom} of walls)if(!bottom&&hypot(X-u,Z-b)<68&&points(u,b)[1]>1&&points(l,d)[1]>1)plane([[u,0,b],[l,0,d],[l,height,d],[u,height,b]],'#536677')
- for(let o of cars){let [l,d]=points(o.x,o.z);if(d<2||d>65||abs(l)>d||min(abs(o.x-x),abs(o.z-z))>7)continue
- c.save();c.translate(width/2,0);c.scale(-1,1);projectCar(c,meshes[o.type],-l,d,o.a-angle,sf,width/2,0,1.4,o.brake,160,width,false,indicator(o));c.restore()}
+ for(let o of cars.concat(patrols)){let [l,d]=points(o.x,o.z);if(d<2||d>65||abs(l)>d||!o.police&&min(abs(o.x-x),abs(o.z-z))>7)continue
+ c.save();c.translate(width/2,0);c.scale(-1,1);projectCar(c,meshes[o.type],-l,d,o.a-angle,sf,width/2,0,1.4,o.brake,160,width,false,indicator(o));if(o.police)patrolBar(-l,d,sf,width/2,0,1.4,1.69);c.restore()}
  c.restore()
 }
 let streetView=null,renderScale=1,frameAverage=18,samples=0,lightMode=false
@@ -1160,6 +1172,9 @@ function engine(){
   src.connect(f).connect(g).connect(output);src.start(0,Math.random()*2)
   return {f,g:g.gain}
  }
+ const tone=audio.createOscillator(),level=audio.createGain()
+ tone.type='triangle';level.gain.value=0;tone.connect(level).connect(fx);tone.start()
+ siren={pitch:tone.frequency,gain:level.gain}
  pan=audio.createStereoPanner();pan.connect(fx)
  air=layer(1450,.74);rolling=layer(180,.9);skid=layer(1760,5);passing=layer(440,1.1,pan)
  for(let i=0;i<5;i++){
@@ -1198,6 +1213,8 @@ function volume(){
  let t=audio.currentTime,speed=min(abs(v),sport?32:21),gas=keys.ArrowUp||keys.KeyW,brake=keys.ArrowDown||keys.KeyS||keys.Space
  const set=(p,val,tau=.08)=>p.setTargetAtTime(val,t,tau)
  set(fx.gain,mute?0:1,.012)
+ set(siren.gain,running&&chase?(.103/(1+chase.closest/24))*(chase.seen?1:.25):0,.04)
+ if(chase)set(siren.pitch,850+320*sin(time*(chase.heat>3?8:4)),.024)
  let shift=ratio
  if(shift!==oldShift&&running)hit(96,.16,.06)
  oldShift=shift
@@ -1227,7 +1244,7 @@ function begin(){if(!graphicsReady||$('menu').open||large||showroom.open||!meshe
 function graphicsStatus(){
  $('graphics').hidden=!streetView||!paused
  $('graphics').textContent=lightMode?'מעבר לתלת־ממד':'מעבר לתצוגה קלה'
- $('build').textContent='v4 · '+(!graphicsReady?'…':streetView&&!lightMode?'WebGL':'Canvas')
+ $('build').textContent='v5 · '+(!graphicsReady?'…':streetView&&!lightMode?'WebGL':'Canvas')
 }
 $('graphics').onclick=()=>{
  if(!streetView||!paused)return
@@ -1237,25 +1254,30 @@ $('graphics').onclick=()=>{
 function menu(title,message,kind){
  running=false;keys={};volume();paused=kind===0;won=kind===1
  $('heading').textContent=title;$('msg').innerHTML=message
- $('go').textContent=paused?'המשך':won?'המשימה הבאה':'נסה שוב'
- $('sport').textContent=sport?'חזרה למשימות':'מצב ספורט · P'
+ $('pursuit').textContent=chase?'יציאה מהמרדף':'מרדף משטרתי · C'
+ $('go').textContent=chase&&!paused?'מרדף חדש':paused?'המשך':won?'המשימה הבאה':'נסה שוב'
+ $('sport').textContent=sport&&!chase?'חזרה למשימות':'מצב ספורט · P'
  $('free').hidden=sport
  $('reset').hidden=!paused;$('free').textContent=mode<0?'חזרה למשימות':'נהיגה חופשית'
  graphicsStatus()
  $('menu').showModal()
 }
-function restart(n,sportDrive=false){
+function restart(n,sportDrive=false,pursuit=false){
+ chase=null;patrols.length=0
+ $('nav').classList.toggle('pursuit',pursuit)
  sport=sportDrive;drift=0;onPaving=false;personalBest=0
  $('slide').hidden=!sport
  $('nav').classList.toggle('sport',sport)
  $('menu').close();mode=n;goal=targets[max(n,0)];origin();v=steer=time=look=throttle=pedal=pitch=lateralG=ratio=oldShift=0;rpm=820;gear=1;keys={};large=false;started=running=false;notice=0
- traffic();$('tip').innerHTML=sport?'<kbd>↑</kbd> ספורט · רווח ופנייה לדריפט':n<0?'<kbd>↑</kbd> נהיגה חופשית':'<kbd>↑</kbd> התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
+ traffic()
+ if(pursuit)startPursuit()
+ $('tip').innerHTML=chase?'<kbd>↑</kbd> ברח מהניידות · 15 שניות מחוץ לטווח הראייה':sport?'<kbd>↑</kbd> ספורט · רווח ופנייה לדריפט':n<0?'<kbd>↑</kbd> נהיגה חופשית':'<kbd>↑</kbd> התחל בנסיעה ל'+titles[n];$('tip').style.display='';draw()
 }
-$('go').onclick=()=>{if(paused){$('menu').close();if(started)begin()}else restart(won?(mode+1)%3:mode)}
-$('reset').onclick=()=>restart(mode,sport)
+$('go').onclick=()=>{if(paused){$('menu').close();if(started)begin()}else if(chase)restart(-1,true,true);else restart(won?(mode+1)%3:mode)}
+$('reset').onclick=()=>restart(mode,sport,!!chase)
 $('free').onclick=()=>restart(mode<0?0:-1)
 $('menu').oncancel=e=>{e.preventDefault();if(paused)$('go').click()}
-$('pause').onclick=()=>{if(large)$('map').click();menu('הפסקה',(sport?'ספורט · נהיגה חופשית עד 200 קמ״ש<br>רווח תוך כדי פנייה לדריפט. התנגשויות מאטות אותך.':'הגע ליעד המסומן ועצור בשטח הירוק בלי להתנגש במכוניות.')+'<br><br>חצים או WASD לנהיגה ולבלימה<br>R להחלפת כיוון בעמידה · רווח לבלם יד<br>H לצפירה · Q ו־E למבט לצדדים · M למפה מלאה<br>אפשר לגרור ולהגדיל את המפה. הרחובות הבהירים פתוחים לנהיגה.<br>Esc להשהיה או להמשך',0)}
+$('pause').onclick=()=>{if(large)$('map').click();menu('הפסקה',(chase?'צא מטווח הראייה למשך 15 שניות כדי לברוח.<br>אם תישאר כמעט בלי תנועה ליד ניידת במשך 3 שניות תיתפס.<br>רווח ופנייה לדריפט · C לחזרה למשימות':sport?'ספורט · נהיגה חופשית עד 200 קמ״ש<br>רווח תוך כדי פנייה לדריפט. התנגשויות מאטות אותך.':'הגע ליעד המסומן ועצור בשטח הירוק בלי להתנגש במכוניות.')+'<br><br>חצים או WASD לנהיגה ולבלימה<br>R להחלפת כיוון בעמידה · רווח לבלם יד<br>H לצפירה · Q ו־E למבט לצדדים · M למפה מלאה<br>אפשר לגרור ולהגדיל את המפה. הרחובות הבהירים פתוחים לנהיגה.<br>Esc להשהיה או להמשך',0)}
 $('map').onclick=()=>{large=!large;zoom=1;centerX=-70;centerZ=-20
  document.body.classList.toggle('explore',large);keys={};running=started&&!large;syncSong();volume();$('tip').style.visibility=large?'hidden':'';draw()}
 function zoomBy(factor,offsetX=0,offsetZ=0){
@@ -1293,6 +1315,7 @@ onkeydown=e=>{
  if(e.code==='KeyM'||large&&e.code==='Escape')return $('map').click()
  if(e.code==='Escape'){e.preventDefault();return $('pause').click()}
  if(large)return
+ if(e.code==='KeyC')return togglePursuit()
  if(e.code==='KeyP')return toggleSport()
  if(e.code==='KeyH'){begin();horn();return}
  if(e.code==='KeyR')return reverse()
@@ -1318,7 +1341,8 @@ function collision(o){
 }
 // Sport is free drive with its own handling. Keep the normal curb solver intact.
 let sport=false,drift=0,onPaving=false,personalBest=0
-function toggleSport(){restart(sport?0:-1,!sport)}
+function toggleSport(){restart(sport&&!chase?0:-1,!sport||!!chase)}
+$('pursuit').onclick=togglePursuit
 $('sport').onclick=toggleSport
 function sportSurface(u,b){
  // Use the visible asphalt boundary, including the gaps between lane buffers.
@@ -1455,6 +1479,7 @@ function tick(dt){
  drivePlayer(dt)
  driveAI(dt)
  if(sport)for(const o of cars)sportContact(o,dt)
+ if(chase&&pursuitStep(dt))return
  let crash=!sport&&cars.find(collision);if(crash){impact(crash);menu('התנגשת ברכב','הנסיעה הסתיימה אחרי '+round(time)+' שניות. נסה לשמור מרחק ולבלום לפני הצומת.',2);return}
  let near=mode>=0&&arrived()
  if(near&&abs(v)<.45){menu('הגעת ליעד!',titles[mode]+' · '+round(time)+' שניות ללא התנגשות.<br>היעד הבא הוא '+titles[(mode+1)%3],1);return}

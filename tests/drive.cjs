@@ -1,11 +1,11 @@
 const html=require('fs').readFileSync('dist/index.html','utf8')
 const scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1])
-require('node:assert/strict')(scripts.length>=9&&scripts.every(s=>s.endsWith('?v=sport-4')))
+require('node:assert/strict')(scripts.length>=9&&scripts.every(s=>s.endsWith('?v=patrol-5')))
 // Exercise the actual steering and braking logic on all three routes, with rendering stubbed out.
 const fs=require('fs'),vm=require('vm')
 let el=new Proxy({style:{},classList:{toggle(){}},getContext(){return el}},{get:(t,k)=>k in t?t[k]:()=>el})
 let env={assert:require('node:assert/strict'),console,innerWidth:1280,innerHeight:800,devicePixelRatio:1,document:{getElementById:()=>el,querySelectorAll:()=>[],createElement:()=>el},onblur:null,onresize:null,onkeydown:null,onkeyup:null,requestAnimationFrame(){},window:{}}
-vm.runInNewContext(['fleet','district','roads','architecture','district-art','traffic','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
+vm.runInNewContext(['fleet','district','roads','architecture','district-art','traffic','pursuit','game'].map(f=>fs.readFileSync('dist/'+f+'.js','utf8')).join('\n;\n').split('const openingTip')[0]+`
 assert.equal(new Set(district.blocks.map(b=>architecture(...b).site).filter(Boolean)).size,12)
 assert(walls.every(w=>Number.isFinite(w.height)&&w.height>0&&w.style))
 assert(bays.length>40)
@@ -289,4 +289,38 @@ assert(running&&!collision(targetCar))
 toggleSport()
 assert(!sport&&mode===0&&drift===0&&!onPaving)
 console.log('Sport passed 200 km/h, drift, shoulder recovery, high-speed traffic impact and exit')
+// A stationary driver should be caught by the first patrol without a crash.
+togglePursuit();cars=[];running=true
+assert(sport&&chase&&patrols.length===1)
+assert(sight(patrols[0],x,z))
+for(let i=0;i<400&&running;i++)tick(.016)
+assert(!running&&!won&&chase.pinned>=3&&time>3)
+restart(-1,true,true);running=true
+const first=patrols[0]
+assert(!sight(first,x+300,z))
+assert(footprints.some(({left,right,north,south})=>{
+ const b=(north+south)/2
+ return right-left<90&&!sight({x:left-1,z:b},right+1,b)
+}))
+// Reacquisition cancels the countdown. Each reinforcement moves from its
+// own position and the pursuit never grows beyond five units.
+chase.lost=14.99;v=4
+for(const t of [16,32,48,64,80]){
+ time=t;pursuitStep(.016)
+ assert.equal(chase.lost,0)
+}
+assert.equal(chase.heat,5);assert.equal(patrols.length,5)
+for(let j=0;j<180;j++){
+ const poses=patrols.map(o=>[o.x,o.z])
+ time+=.016;pursuitStep(.016)
+ patrols.forEach((o,i)=>assert(hypot(o.x-poses[i][0],o.z-poses[i][1])<1))
+}
+restart(-1,true,true);running=true
+const unit=patrols[0]
+x+=300
+for(let i=0;i<940&&running;i++){time+=.016;pursuitStep(.016)}
+assert(won&&!running&&chase.lost>=15)
+togglePursuit()
+assert(!chase&&!sport&&patrols.length===0&&mode===0)
+console.log('Pursuit passed capture, sight, escalation, escape and exit')
 `,env)

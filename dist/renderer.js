@@ -238,7 +238,7 @@ function createStreetView(canvas3d){
   gl.uniform1i(scene.packedUV,0)
   landscape()
   const visible=[]
-  for(const list of [cars,parked])for(const o of list){
+  for(const list of [cars,patrols,parked])for(const o of list){
    const dx=o.x-X,dz=o.z-Z,d=sn*dx-cs*dz
    if(d< -3||d>(o.parked?(mirror?48:83):mirror?80:151)||abs(dx*cs+dz*sn)*focalX>d+6)continue
    let m=meshes[o.type]||meshes.find(Boolean)
@@ -254,6 +254,17 @@ function createStreetView(canvas3d){
   if(!mirror)routeMarks()
   flush()
   gl.disable(G.BLEND);gl.depthMask(true)
+  for(const [o,m] of visible)if(o.police){
+   const p=(u,h,b)=>[o.x+u*cos(o.a)-b*sin(o.a),m.height+h,o.z+u*sin(o.a)+b*cos(o.a)]
+   for(const side of [-1,1]){
+    const lo=side*.34-.315,hi=lo+.63
+    const color=side<0?[.03,.32,1]:[1,.025,.07]
+    for(const b of [-.15,.15])quad(p(lo,.18,b),p(hi,.18,b),p(hi,.01,b),p(lo,.01,b),14,color)
+    for(const u of [lo,hi])quad(p(u,.18,-.15),p(u,.18,.15),p(u,.01,.15),p(u,.01,-.15),14,color)
+    quad(p(lo,.18,-.15),p(hi,.18,-.15),p(hi,.18,.15),p(lo,.18,.15),14,color)
+   }
+  }
+  flush()
   gl.uniform1i(scene.vehicle,1)
   for(let [o,m] of visible){
    const asset=carModel(m)
@@ -262,6 +273,7 @@ function createStreetView(canvas3d){
    gl.uniform4f(scene.car,o.x,o.z,cos(o.a),sin(o.a))
    gl.uniform4f(scene.dimensions,m.width,m.height,m.length,m.plateY)
    gl.uniform1f(scene.lampHeight,m.lamp)
+   gl.uniform1i(scene.police,o.police?1:0)
    gl.uniform1f(scene.braking,o.brake?1:0)
    gl.uniform1f(scene.turnSignal,indicator(o))
    gl.drawElements(G.TRIANGLES,m.indices.length,G.UNSIGNED_SHORT,0)

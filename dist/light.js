@@ -61,6 +61,7 @@ uniform sampler2DShadow sunMap;
 uniform vec2 shadowCenter;
 uniform vec3 camera;
 uniform vec4 dimensions;
+uniform bool police;
 uniform float braking,clockTime,turnSignal;
 in vec3 P,N,tint,body;
 in vec2 uv;
@@ -165,6 +166,10 @@ void main(){
    result=vec4(.025,.037,.067,.8*(1.-smoothstep(.45,1.,max(v.x,v.y))));return;
  }else if(kind==9){
    base=texture(paintwork,uv).rgb;
+   if(police){
+    if(body.y>.56&&body.y<.84&&abs(body.x)>.78)base=vec3(.035,.18,.52);
+    base+=vec3(.08,.14,.36)*smoothstep(.98,1.57,body.y)*max(0.,sin(clockTime*16.));
+   }
    ao=.48+.52*smoothstep(.04,.62,body.y);
    vec3 reflected=reflect(ray,n);
    float spec=pow(1.-abs(dot(n,ray)),3.);
@@ -185,6 +190,9 @@ void main(){
        if(back&&braking>.5){result=vec4(1.,.17,.036,1.);return;}
      }
    }
+ }else if(kind==14){
+   float pulse=step(0.,(base.r-base.b)*sin(clockTime*16.));
+   result=vec4(base*(.58+1.18*pulse)+.25*pulse,1.);return;
  }else if(kind==12){
    vec2 bark=vec2((body.x+body.z)*2.4,body.y*.32);
    base*=.74+.38*texture(grain,bark).g+.22*texture(grain,bark*.39).r;

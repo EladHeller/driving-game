@@ -27,6 +27,12 @@ The streetscape combines procedural models with three local AI-generated WebP te
 
 From the repository root, run `python3 -m http.server 8000 --directory dist` and open http://localhost:8000. Use HTTP so the browser can load the vehicle meshes. The game runs directly from the static files in `dist/`.
 
+## Police pursuit
+
+Press **C** or select **מרדף משטרתי** in the pause menu. Sport handling stays active. Lose sight of all patrols for 15 consecutive seconds to escape. A patrol within 6.5 metres can catch you after three continuous seconds below 5.8 km/h. Buildings break sight. The HUD tracks wanted level and shows both countdowns. Sirens follow the effects mute button.
+
+Patrols route over the street network in both directions. While you remain visible, reinforcements arrive at 15-second intervals up to five units. They aim for predicted junctions and the third unit can turn across your route to block it. Hit a patrol to push it aside. Press C again to return to the first standard mission.
+
 ## Sport mode
 
 Press **P** or choose **מצב ספורט** in the pause menu to start a fresh free drive. Accelerate up to 200 km/h and hold Space while steering to drift. On touchscreens, use the drift button with a steering arrow. Traffic collisions slow and deflect both vehicles without ending the drive. Up to 2.8 metres of clear pavement beyond the curb is accessible at reduced speed. Buildings and occupied parking spaces still block the car. The orange dashboard shows the top speed of this drive. Press P again to restart the first standard mission.
