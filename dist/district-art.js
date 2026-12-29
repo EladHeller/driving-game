@@ -469,16 +469,13 @@ function streetGeometry(art){
  }
  // Local coordinates in metres for a seven metre tree. Rotate and scale
  // these shared meshes per planting instead of storing a forest of copies.
- const forest=art.forest=[],models=new Map()
+ const models=art.treeModels=new Map()
  function model(type,img){
   if(models.has(type))return models.get(type)
-  const near={used:0,tree:true,range:0},far={used:0,tree:true,range:0}
-  groups.set('tree'+type,near);groups.set('outline'+type,far)
-  batch=far
+  const mesh={used:0,tree:true,range:0,placements:[]}
+  groups.set('tree'+type,mesh)
+  batch=mesh
   const palmTree=type==='palm'||type==='cycad',low=type==='hedge'
-  const r=low?7.4:type==='cycad'?4.6:palmTree?2.38:3.36
-  quad([-r,7,0],[r,7,0],[r,0,0],[-r,0,0],'#ffffef',4,img)
-  batch=near
   let seed=8543+img*71
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const move=([x,y,z],a,r,h)=>[x+r*cos(a),y+h,z+r*sin(a)]
@@ -542,13 +539,12 @@ function streetGeometry(art){
     }
    }
   }
-  const shape={near,far}
-  models.set(type,shape)
-  return shape
+  models.set(type,mesh)
+  return mesh
  }
  function plant(u,b,h,type,img){
   const angle=u*4.7+b*1.9
-  forest.push({u,b,h,cs:cos(angle),sn:sin(angle),...model(type,img)})
+  model(type,img).placements.push([u,b,h*cos(angle)/7,h*sin(angle)/7])
  }
  const planting=[...props.map(([x,z])=>[x,z]),[-54,85],[-59,87],[-58,82],...plantings]
  for(let [u,b,kind] of planting){

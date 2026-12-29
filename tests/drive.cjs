@@ -73,12 +73,16 @@ groundPlan()
 const art=streetArt(),groups=streetGeometry(art)
 for(const key of ['old','home','office','glass','porch','cafe','lobby','service'])assert(art.tiles[art.panels[key]])
 assert(art.tiles.length<=256)
-// Each near tree needs real wood and leaves with depth on both axes.
-assert(art.forest.length>=props.length+plantings.length)
-const treeModels=new Set(art.forest.map(t=>t.near))
-assert(treeModels.size>=3&&treeModels.size<=8)
-for(const tree of art.forest)assert.equal(tree.far.used,96)
+// Each planting has one immutable pose and a single mesh at all distances.
+const treeModels=[...art.treeModels.values()]
+assert(treeModels.length>=3&&treeModels.length<=8)
+assert(treeModels.reduce((n,m)=>n+m.placements.length,0)>=props.length+plantings.length)
 for(const mesh of treeModels){
+ assert(mesh.tree&&groups.includes(mesh))
+ for(const [u,b,rx,rz] of mesh.placements){
+  assert(Number.isFinite(u+b+rx+rz))
+  assert(hypot(rx,rz)>.1&&hypot(rx,rz)<2)
+ }
  const layers=new Set(),xs=new Set(),zs=new Set()
  for(let i=0;i<mesh.used;i+=24){
   layers.add(mesh.bytes[i+22])

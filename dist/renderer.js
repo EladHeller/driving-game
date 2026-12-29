@@ -79,7 +79,8 @@ function createStreetView(canvas3d){
  groups.sort((a,b)=>b.range-a.range)
  const city=gl.createVertexArray()
  gl.bindVertexArray(city)
- gl.bindBuffer(G.ARRAY_BUFFER,gl.createBuffer())
+ const vertices=gl.createBuffer()
+ gl.bindBuffer(G.ARRAY_BUFFER,vertices)
  gl.bufferData(G.ARRAY_BUFFER,groups.reduce((n,g)=>n+g.used,0),G.STATIC_DRAW)
  let total=0
  for(const g of groups){
@@ -92,14 +93,28 @@ function createStreetView(canvas3d){
  for(let i=0,j=0;i<indices.length;i+=6,j+=4){
   indices[i]=indices[i+3]=j;indices[i+1]=j+1;indices[i+2]=indices[i+4]=j+2;indices[i+5]=j+3
  }
- gl.bindBuffer(G.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
+ const elements=gl.createBuffer()
+ gl.bindBuffer(G.ELEMENT_ARRAY_BUFFER,elements)
  gl.bufferData(G.ELEMENT_ARRAY_BUFFER,indices,G.STATIC_DRAW)
  function attribute(i,n,type,offset,normalized=false){
   gl.enableVertexAttribArray(i)
   gl.vertexAttribPointer(i,n,type,normalized,24,offset)
  }
- attribute(0,3,G.FLOAT,0);attribute(1,2,G.SHORT,12);attribute(2,3,G.BYTE,16,true)
- attribute(3,3,G.UNSIGNED_BYTE,19,true);attribute(4,2,G.UNSIGNED_BYTE,22)
+ function mapAttributes(){
+  attribute(0,3,G.FLOAT,0);attribute(1,2,G.SHORT,12);attribute(2,3,G.BYTE,16,true)
+  attribute(3,3,G.UNSIGNED_BYTE,19,true);attribute(4,2,G.UNSIGNED_BYTE,22)
+ }
+ mapAttributes()
+ // A separate VAO keeps the per-instance divisor out of ordinary city draws.
+ const grove=gl.createVertexArray(),poses=gl.createBuffer()
+ gl.bindVertexArray(grove)
+ gl.bindBuffer(G.ARRAY_BUFFER,vertices);gl.bindBuffer(G.ELEMENT_ARRAY_BUFFER,elements)
+ mapAttributes()
+ const instances=new Float32Array(4*max(...Array.from(art.treeModels.values(),m=>m.placements.length)))
+ gl.bindBuffer(G.ARRAY_BUFFER,poses)
+ gl.bufferData(G.ARRAY_BUFFER,instances.byteLength,G.DYNAMIC_DRAW)
+ gl.enableVertexAttribArray(5);gl.vertexAttribPointer(5,4,G.FLOAT,false,16,0)
+ gl.vertexAttribDivisor(5,1)
  const dynamic=buffer(4096*13*4,false,true),models=[]
  function carModel(m){
   if(!models[m.id]){
@@ -112,29 +127,29 @@ function createStreetView(canvas3d){
   }
   return models[m.id]
  }
- // The same VBO and indices serve both passes. Only the tree transform
- // and transition coverage change between instances.
+ // Only visibility depends on distance. The model, orientation and scale
+ // stay identical in the windscreen, mirror and shadow pass.
  function drawTrees(program,cs,sn,focal,range){
   const depth=program===shadow
-  for(const {u,b,h,near,far,cs:rx,sn:rz} of art.forest){
-   const dx=u-(depth?sx:X),dz=b-(depth?sz:Z),d=sn*dx-cs*dz
-   if(abs(dx)>range||abs(dz)>range)continue
-   if(!depth&&(d< -6||abs(dx*cs+dz*sn)*focal>d+6*(1+focal)))continue
-   const dist=hypot(dx,dz)
-   if(dist>range)continue
-   const limit=h<2?13:37
-   const cover=clamp((limit-dist)/(h<2?4:11),0,1)
-   gl.uniform4f(program.treePose,u,b,h/7,cover)
-   if(cover>0){
-    gl.uniform2f(program.treeAxis,rx,rz)
-    gl.drawElements(G.TRIANGLES,near.count,G.UNSIGNED_INT,near.start)
+  gl.bindVertexArray(grove)
+  gl.bindBuffer(G.ARRAY_BUFFER,poses)
+  for(const mesh of art.treeModels.values()){
+   let used=0
+   for(const pose of mesh.placements){
+    const dx=pose[0]-(depth?sx:X),dz=pose[1]-(depth?sz:Z)
+    if(dx*dx+dz*dz>range*range)continue
+    if(depth){
+     if(abs(dx)>114||abs(dz)>114)continue
+    }else{
+     const d=sn*dx-cs*dz
+     if(d< -6||abs(dx*cs+dz*sn)*focal>d+6*(1+focal))continue
+    }
+    instances.set(pose,used);used+=4
    }
-   if(cover<1&&(!depth||!cover)){
-    gl.uniform2f(program.treeAxis,depth?.837:-dz/dist,depth?.547:dx/dist)
-    gl.drawElements(G.TRIANGLES,far.count,G.UNSIGNED_INT,far.start)
-   }
+   if(!used)continue
+   gl.bufferSubData(G.ARRAY_BUFFER,0,instances,0,used)
+   gl.drawElementsInstanced(G.TRIANGLES,mesh.count,G.UNSIGNED_INT,mesh.start,used/4)
   }
-  gl.uniform4f(program.treePose,0,0,0,0)
  }
  let sx=Infinity,sz=Infinity
  function shadows(){

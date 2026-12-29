@@ -13,8 +13,7 @@ uniform vec4 lens; // horizontal scale, vertical scale, horizon, mirror sign
 uniform vec2 heading;
 uniform vec2 shadowCenter;
 uniform vec4 car;
-uniform vec2 treeAxis;
-uniform highp vec4 treePose;
+layout(location=5) in vec4 treePose;
 uniform bool vehicle,packedUV;
 uniform float lampHeight;
 uniform bool shadowPass;
@@ -26,11 +25,11 @@ vec3 sunProjection(vec3 p){
 }
 void main(){
  P=position; N=normal; uv=packedUV?tex/1024.:tex; mat=surface; tint=color; body=position;
- if(treePose.z>0.){
-   mat2 basis=mat2(treeAxis,vec2(-treeAxis.y,treeAxis.x));
-   P*=treePose.z;
+ if(surface.x==12. || surface.x==13.){
+   mat2 basis=mat2(treePose.zw,vec2(-treePose.w,treePose.z));
+   P.y*=length(treePose.zw);
    P.xz=basis*P.xz+treePose.xy;
-   N.xz=basis*N.xz;
+   N.xz=basis*N.xz/length(treePose.zw);
  }
  if(vehicle){
    mat=vec2(9,lampHeight); tint=vec3(1);uv/=1024.;
@@ -53,7 +52,6 @@ void main(){
  if(mat.x==4. && texture(tiles,vec3(uv,mat.y)).a<.48)discard;
 }`
 const cityFragment = `#version 300 es
-uniform highp vec4 treePose;
 precision highp float;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
@@ -109,11 +107,6 @@ vec3 glazing(vec3 reflection){
 }
 void main(){
  int kind=int(mat.x+.5);
- // Complementary dither masks keep depth writes opaque through the LOD change.
- if(treePose.z>0. && treePose.w>0. && treePose.w<1.){
-   float mask=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-   if((mask<treePose.w)==(kind==4))discard;
- }
  vec3 ray=normalize(P-camera);
  if(kind==10){result=vec4(sky(ray),1);return;}
  float dist=length(P-camera);
